@@ -388,15 +388,57 @@ class LeetCodeApiClient {
         if (this.cachedFavoriteHash) {
             return this.cachedFavoriteHash;
         }
-        const baseUrl: string = getUrl("base");
-        const res = await LcAxios(`${baseUrl}/list/api/questions`, { method: "GET" });
-        const lists: any[] = Array.isArray(res.data) ? res.data : [];
-        const defaultList = lists.find((x: any) => x?.is_default) || lists[0];
-        if (!defaultList?.id_hash) {
-            throw new Error("未能获取力扣默认收藏夹。");
+
+        // 1. Primary: GraphQL favoritesLists (works on both leetcode.cn and leetcode.com)
+        try {
+            const res = await LcAxios(getUrl("userGraphql"), {
+                method: "POST",
+                data: {
+                    query: `query favoritesLists {
+                        favoritesLists {
+                            allFavorites {
+                                idHash
+                                name
+                                isPublicFavorite
+                            }
+                        }
+                    }`,
+                    variables: {},
+                },
+            });
+            const allFavs: any[] = res.data?.data?.favoritesLists?.allFavorites || [];
+            if (allFavs.length > 0) {
+                const preferred =
+                    allFavs.find((f: any) => /^(favorite|收藏夹|默认收藏夹)$/i.test(String(f?.name || "").trim())) ||
+                    allFavs[0];
+                if (preferred?.idHash) {
+                    this.cachedFavoriteHash = String(preferred.idHash);
+                    return this.cachedFavoriteHash;
+                }
+            }
+        } catch (err: any) {
+            leetCodeChannel.appendLine(`[Favorite] GraphQL favoritesLists failed: ${err?.message || err}`);
         }
-        this.cachedFavoriteHash = defaultList.id_hash;
-        return this.cachedFavoriteHash!;
+
+        // 2. Fallback: REST /list/api/questions (supports both array and { favorites: { private_favorites } })
+        const baseUrl: string = getUrl("base");
+        const restRes = await LcAxios(`${baseUrl}/list/api/questions`, { method: "GET" });
+        const raw: any = restRes.data;
+        let lists: any[] = [];
+        if (Array.isArray(raw)) {
+            lists = raw;
+        } else if (raw?.favorites) {
+            const priv: any[] = Array.isArray(raw.favorites.private_favorites) ? raw.favorites.private_favorites : [];
+            const pub: any[] = Array.isArray(raw.favorites.public_favorites) ? raw.favorites.public_favorites : [];
+            lists = [...priv, ...pub];
+        }
+        const defaultList = lists.find((x: any) => x?.is_default) || lists[0];
+        const hash: string | undefined = defaultList?.id_hash || defaultList?.idHash;
+        if (!hash) {
+            throw new Error("未能获取力扣默认收藏夹（请先在力扣网页端确认至少存在一个收藏夹）。");
+        }
+        this.cachedFavoriteHash = String(hash);
+        return this.cachedFavoriteHash;
     }
 
     private async postWithRetry(url: string, body: any, referer: string): Promise<any> {
