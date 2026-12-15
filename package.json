@@ -28,12 +28,10 @@
     ],
     "keywords": [
         "leetcode",
-        "leetcode++",
         "algorithm",
         "interview",
         "rating",
-        "study plan",
-        "0x3f"
+        "study-plan"
     ],
     "activationEvents": [
         "onCommand:leetcodepp.toggleLeetCodeCn",
@@ -57,7 +55,7 @@
         "onCommand:leetcodepp.exportStudyPlanCache",
         "onView:leetCodePPExplorer"
     ],
-    "main": "./out/src/extension",
+    "main": "./dist/extension",
     "contributes": {
         "commands": [
             {
@@ -643,11 +641,12 @@
         ]
     },
     "scripts": {
-        "vscode:prepublish": "npm run compile",
+        "vscode:prepublish": "npm run bundle",
         "compile": "tsc -p ./",
+        "bundle": "esbuild src/extension.ts --bundle --minify --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --target=node16",
         "watch": "tsc -watch -p ./",
         "lint": "tslint --project tsconfig.json -e src/*.d.ts -t verbose",
-        "update-snapshot": "node scripts/fetch-0x3f-snapshot.js",
+        "update-snapshot": "npm run compile && node scripts/fetch-0x3f-snapshot.js",
         "build": "npx @vscode/vsce package",
         "vs-publish": "npx @vscode/vsce publish"
     },
@@ -660,6 +659,7 @@
         "@types/node": "^14.14.33",
         "@types/require-from-string": "^1.2.0",
         "@types/vscode": "1.57.0",
+        "esbuild": "^0.28.2",
         "tslint": "^5.20.1",
         "typescript": "^4.3.2"
     },

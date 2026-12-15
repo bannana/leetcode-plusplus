@@ -59,6 +59,7 @@ typings/
 
 # Output
 out
+dist
 *.vsix
 .vscode-test
 

@@ -3,7 +3,7 @@
 
 import * as hljs from "highlight.js";
 import * as katex from "katex";
-import * as MarkdownIt from "markdown-it";
+import MarkdownIt = require("markdown-it");
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
