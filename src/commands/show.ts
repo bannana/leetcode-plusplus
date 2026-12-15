@@ -132,14 +132,7 @@ export async function resetProblemCode(uri?: vscode.Uri): Promise<void> {
         return;
     }
     try {
-        const content: string = await fse.readFile(filePath, "utf8");
-        const headerMatch: RegExpMatchArray | null = content.match(/@lc\s+app=.*?\bid\s*=\s*(.+?)\s+lang\s*=\s*([^\s]+)/);
-        if (!headerMatch) {
-            vscode.window.showErrorMessage("当前文件不是标准的 Leetcode++ 题目代码文件。");
-            return;
-        }
-        const problemId: string = headerMatch[1].trim();
-        const language: string = headerMatch[2].trim();
+        const { problemId, language } = await leetCodeApiClient.parseCodeFile(filePath);
 
         const confirm: vscode.MessageItem | undefined = await vscode.window.showWarningMessage(
             `确定要将 [${problemId}] 重置为力扣默认初始代码吗？当前文件中的改动将被覆盖。`,
@@ -294,6 +287,13 @@ async function fetchProblemLanguage(): Promise<string | undefined> {
 
 async function showProblemInternal(node: IProblem): Promise<void> {
     try {
+        const { isPremium } = globalState.getUserStatus() ?? {};
+        if (node.locked && !isPremium) {
+            const url = getLeetCodeEndpoint() === Endpoint.LeetCode ? PREMIUM_URL_GLOBAL : PREMIUM_URL_CN;
+            openUrl(url);
+            return;
+        }
+
         const language: string | undefined = await fetchProblemLanguage();
         if (!language) {
             return;

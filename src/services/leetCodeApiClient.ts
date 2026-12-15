@@ -5,9 +5,10 @@ import * as fse from "fs-extra";
 import * as path from "path";
 import * as vscode from "vscode";
 import { getLeetCodeEndpoint } from "../commands/plugin";
+import { globalState } from "../globalState";
 import { leetCodeChannel } from "../leetCodeChannel";
 import { Endpoint, getUrl, IProblem, ProblemState } from "../shared";
-import { LcAxios } from "../utils/httpUtils";
+import { LcAxios, SessionExpiredError } from "../utils/httpUtils";
 import { sleep } from "../utils/toolUtils";
 import { IGraphQLQuestionData, problemMetaService } from "./problemMetaService";
 import { ratingService } from "./ratingService";
@@ -29,6 +30,7 @@ export interface IJudgeResult {
     expectedAnswer: string[];
     stdout: string[];
     errors: string[];
+    compareResult?: string;
     problemId: string;
     problemTitle?: string;
 }
@@ -49,7 +51,43 @@ const LEVEL_TO_DIFFICULTY: Record<number, string> = {
     3: "Hard",
 };
 
+const STATUS_CODE_TO_NAME: Record<number, string> = {
+    10: "Accepted",
+    11: "Wrong Answer",
+    12: "Memory Limit Exceeded",
+    13: "Output Limit Exceeded",
+    14: "Time Limit Exceeded",
+    15: "Runtime Error",
+    16: "Internal Error",
+    20: "Compile Error",
+    21: "Unknown Error",
+};
+
+const EXT_TO_LANG: Record<string, string> = {
+    ".sh": "bash",
+    ".c": "c",
+    ".cpp": "cpp",
+    ".cc": "cpp",
+    ".cxx": "cpp",
+    ".cs": "csharp",
+    ".go": "golang",
+    ".java": "java",
+    ".js": "javascript",
+    ".kt": "kotlin",
+    ".sql": "mysql",
+    ".php": "php",
+    ".py3": "python3",
+    ".rb": "ruby",
+    ".rs": "rust",
+    ".scala": "scala",
+    ".swift": "swift",
+    ".ts": "typescript",
+};
+
 class LeetCodeApiClient {
+    public pollInitialDelayMs: number = 700;
+    public pollIntervalMs: number = 1000;
+    public retryBaseDelayMs: number = 1500;
     private context: vscode.ExtensionContext | undefined;
     private companiesMap: Record<string, string[]> = {};
     private tagsMap: Record<string, string[]> = {};
@@ -79,7 +117,15 @@ class LeetCodeApiClient {
             isCn && useTranslation ? this.fetchCnTranslations() : Promise.resolve(new Map<string, string>()),
         ]);
 
-        const pairs: any[] = allRes.data?.stat_status_pairs || [];
+        if (!allRes.data || typeof allRes.data !== "object" || !Array.isArray(allRes.data.stat_status_pairs)) {
+            throw new Error("获取题库接口返回数据格式异常，请检查网络或重新登录。");
+        }
+        // Parity with vsc-leetcode-cli (leetcode.js:93): empty user_name means cookie expired
+        if (globalState.getCookie() && (!allRes.data.user_name || String(allRes.data.user_name).trim().length === 0)) {
+            throw new SessionExpiredError("登录状态已过期，请重新登录 Leetcode++。");
+        }
+
+        const pairs: any[] = allRes.data.stat_status_pairs;
         const problems: IProblem[] = [];
 
         for (const pair of pairs) {
@@ -109,7 +155,7 @@ class LeetCodeApiClient {
                 isFavorite: Boolean(pair.is_favor),
                 locked: Boolean(pair.paid_only),
                 state: this.parseStatus(pair.status),
-                difficulty: LEVEL_TO_DIFFICULTY[pair.difficulty?.level] || "Medium",
+                difficulty: LEVEL_TO_DIFFICULTY[pair.difficulty?.level] || "Unknown",
                 passRate,
                 companies: this.companiesMap[fid] || ["Unknown"],
                 tags: this.tagsMap[fid] || ["Unknown"],
@@ -179,6 +225,7 @@ class LeetCodeApiClient {
                             categoryTitle
                             sampleTestCase
                             exampleTestcases
+                            enableRunCode
                             topicTags { name slug translatedName }
                             codeSnippets { lang langSlug code }
                         }
@@ -192,6 +239,9 @@ class LeetCodeApiClient {
         const q: IGraphQLQuestionData | undefined = res.data?.data?.question;
         if (!q || !q.titleSlug) {
             throw new Error(`未能获取题目 [${problemId}] 详情 (${slug})。`);
+        }
+        if (q.isPaidOnly && !q.content && !q.translatedContent && (!q.codeSnippets || q.codeSnippets.length === 0)) {
+            throw new Error(`题目 [${problemId}] 为力扣会员专享题，当前账号未开通会员或登录已过期。`);
         }
         this.questionDetailCache.set(cacheKey, q);
         return q;
@@ -251,18 +301,27 @@ class LeetCodeApiClient {
     public async testSolution(filePath: string, customTestCase?: string): Promise<IJudgeResult> {
         const { problemId, language, code } = await this.parseCodeFile(filePath);
         const qData: IGraphQLQuestionData = await this.getQuestionDetail(problemId);
+        // Parity with vsc-leetcode-cli (test.js:66): guard non-testable questions
+        if (qData.enableRunCode === false) {
+            throw new Error("本题不支持在线运行测试用例，请直接提交 (Submit)。");
+        }
         const dataInput: string =
             customTestCase !== undefined
                 ? customTestCase
                 : (qData.exampleTestcases || qData.sampleTestCase || "");
+        // Parity with vsc-leetcode-cli (test.js:72): never send empty data_input
+        if (!dataInput || !dataInput.trim()) {
+            throw new Error("未获取到可用测试用例，请选择手动输入测试用例后再试。");
+        }
 
+        const apiLang: string = this.resolveApiLanguageSlug(qData, language);
         const baseUrl: string = getUrl("base");
         const submitUrl: string = `${baseUrl}/problems/${qData.titleSlug}/interpret_solution/`;
         const referer: string = `${baseUrl}/problems/${qData.titleSlug}/description/`;
 
         const taskResp = await this.postWithRetry(submitUrl, {
-            lang: language,
-            question_id: qData.questionId,
+            lang: apiLang,
+            question_id: String(qData.questionId),
             typed_code: code,
             data_input: dataInput,
             test_mode: false,
@@ -285,7 +344,7 @@ class LeetCodeApiClient {
             isSubmit: false,
             problemId: qData.questionFrontendId || problemId,
             problemTitle: qData.translatedTitle || qData.title,
-            fallbackLang: language,
+            fallbackLang: apiLang,
             fallbackTestcase: dataInput,
         });
     }
@@ -297,13 +356,14 @@ class LeetCodeApiClient {
         const { problemId, language, code } = await this.parseCodeFile(filePath);
         const qData: IGraphQLQuestionData = await this.getQuestionDetail(problemId);
 
+        const apiLang: string = this.resolveApiLanguageSlug(qData, language);
         const baseUrl: string = getUrl("base");
         const submitUrl: string = `${baseUrl}/problems/${qData.titleSlug}/submit/`;
         const referer: string = `${baseUrl}/problems/${qData.titleSlug}/description/`;
 
         const taskResp = await this.postWithRetry(submitUrl, {
-            lang: language,
-            question_id: qData.questionId,
+            lang: apiLang,
+            question_id: String(qData.questionId),
             typed_code: code,
             judge_type: "large",
             test_mode: false,
@@ -319,7 +379,7 @@ class LeetCodeApiClient {
             isSubmit: true,
             problemId: qData.questionFrontendId || problemId,
             problemTitle: qData.translatedTitle || qData.title,
-            fallbackLang: language,
+            fallbackLang: apiLang,
             fallbackTestcase: "",
         });
     }
@@ -351,37 +411,67 @@ class LeetCodeApiClient {
         });
         const payload = res.data?.data?.[operationName];
         if (!payload?.ok) {
+            this.cachedFavoriteHash = undefined;
             throw new Error(payload?.error || "更新收藏状态失败。");
         }
     }
 
     public async listSessions(): Promise<ISessionInfo[]> {
         const res = await LcAxios(`${getUrl("base")}/session/`, { method: "POST", data: {} });
-        if (!res.data || typeof res.data !== "object" || !Array.isArray(res.data.sessions)) {
-            throw new Error("未能获取会话列表（当前站点接口返回非预期数据或登录已过期）。");
-        }
-        return res.data.sessions;
+        return this.extractSessionsOrThrow(res.data, "获取会话列表");
     }
 
-    public async activateSession(sessionId: number): Promise<void> {
-        await LcAxios(`${getUrl("base")}/session/`, {
+    public async activateSession(sessionId: number): Promise<ISessionInfo[]> {
+        const res = await LcAxios(`${getUrl("base")}/session/`, {
             method: "PUT",
             data: { func: "activate", target: sessionId },
         });
+        return this.extractSessionsOrThrow(res.data, "切换会话");
     }
 
-    public async createSession(name: string): Promise<void> {
-        await LcAxios(`${getUrl("base")}/session/`, {
+    public async createSession(name: string): Promise<ISessionInfo[]> {
+        const res = await LcAxios(`${getUrl("base")}/session/`, {
             method: "PUT",
             data: { func: "create", name },
         });
+        return this.extractSessionsOrThrow(res.data, "创建会话");
     }
 
-    public async deleteSession(sessionId: number): Promise<void> {
-        await LcAxios(`${getUrl("base")}/session/`, {
+    public async deleteSession(sessionId: number): Promise<ISessionInfo[]> {
+        const res = await LcAxios(`${getUrl("base")}/session/`, {
             method: "DELETE",
             data: { target: sessionId },
         });
+        return this.extractSessionsOrThrow(res.data, "删除会话");
+    }
+
+    private extractSessionsOrThrow(data: any, action: string): ISessionInfo[] {
+        if (!data || typeof data !== "object" || !Array.isArray(data.sessions)) {
+            throw new Error(`${action}失败（当前站点接口返回非预期数据或登录已过期）。`);
+        }
+        return data.sessions;
+    }
+
+    private resolveApiLanguageSlug(qData: IGraphQLQuestionData, language: string): string {
+        const snippets = qData.codeSnippets || [];
+        if (snippets.length === 0) {
+            return language;
+        }
+        const exact = snippets.find((s) => s.langSlug === language);
+        if (exact) {
+            return exact.langSlug;
+        }
+        if (language === "golang") {
+            const goMatch = snippets.find((s) => s.langSlug === "go");
+            if (goMatch) { return goMatch.langSlug; }
+        } else if (language === "go") {
+            const golangMatch = snippets.find((s) => s.langSlug === "golang");
+            if (golangMatch) { return golangMatch.langSlug; }
+        } else if (language === "python3") {
+            const pyMatch = snippets.find((s) => s.langSlug === "python");
+            if (pyMatch) { return pyMatch.langSlug; }
+        }
+        return language;
     }
 
     private async getDefaultFavoriteHash(): Promise<string> {
@@ -442,7 +532,7 @@ class LeetCodeApiClient {
     }
 
     private async postWithRetry(url: string, body: any, referer: string): Promise<any> {
-        let delayMs: number = 1500;
+        let delayMs: number = this.retryBaseDelayMs;
         for (let attempt: number = 0; attempt < 4; attempt++) {
             try {
                 const res = await LcAxios(url, {
@@ -452,12 +542,18 @@ class LeetCodeApiClient {
                     validateStatus: (s: number) => s < 500,
                 });
                 if (res.status === 401 || res.status === 403) {
-                    throw new Error("登录状态已过期或无权限（HTTP " + res.status + "），请重新登录。");
+                    throw new SessionExpiredError(`登录状态已过期或无权限（HTTP ${res.status}），请重新登录 Leetcode++。`);
                 }
-                if (res.status === 429 || (typeof res.data?.error === "string" && /too soon|frequency/i.test(res.data.error))) {
-                    await sleep(delayMs);
-                    delayMs += 1500;
-                    continue;
+                if (
+                    res.status === 429 ||
+                    (typeof res.data?.error === "string" && /too soon|frequency|rate limit/i.test(res.data.error))
+                ) {
+                    if (attempt < 3) {
+                        await sleep(delayMs);
+                        delayMs += this.retryBaseDelayMs;
+                        continue;
+                    }
+                    throw new Error("提交频率受限，请稍后重试。");
                 }
                 if (res.status >= 400) {
                     throw new Error(res.data?.error || `请求失败 (HTTP ${res.status})`);
@@ -471,7 +567,7 @@ class LeetCodeApiClient {
                     throw err;
                 }
                 await sleep(delayMs);
-                delayMs += 1500;
+                delayMs += this.retryBaseDelayMs;
             }
         }
         throw new Error("提交频率受限，请稍后重试。");
@@ -479,15 +575,45 @@ class LeetCodeApiClient {
 
     private async pollCheckResult(baseUrl: string, id: string, referer: string): Promise<any> {
         const checkUrl: string = `${baseUrl}/submissions/detail/${id}/check/`;
+        let consecutiveTransientErrors: number = 0;
+
         for (let i: number = 0; i < 60; i++) {
-            await sleep(i === 0 ? 700 : 1000);
-            const res = await LcAxios(checkUrl, {
-                method: "GET",
-                headers: { referer },
-            });
+            await sleep(i === 0 ? this.pollInitialDelayMs : this.pollIntervalMs);
+            let res: any;
+            try {
+                res = await LcAxios(checkUrl, {
+                    method: "GET",
+                    headers: { referer },
+                    validateStatus: (s: number) => s < 500,
+                });
+            } catch (err: any) {
+                if (err instanceof SessionExpiredError || err?.isSessionExpired) {
+                    throw err;
+                }
+                consecutiveTransientErrors++;
+                if (consecutiveTransientErrors > 3) {
+                    throw err;
+                }
+                continue;
+            }
+
+            if (res.status === 401 || res.status === 403) {
+                throw new SessionExpiredError(`登录状态已过期（HTTP ${res.status}），请重新登录 Leetcode++。`);
+            }
+            if (res.status === 429 || res.status >= 400) {
+                consecutiveTransientErrors++;
+                if (consecutiveTransientErrors > 3) {
+                    throw new Error(`轮询判题结果失败 (HTTP ${res.status})`);
+                }
+                continue;
+            }
+            consecutiveTransientErrors = 0;
             const data = res.data;
             if (data && data.state === "SUCCESS") {
                 return data;
+            }
+            if (data && data.state === "FAILURE") {
+                throw new Error(data.status_msg || "力扣判题服务返回异常 (FAILURE)，请稍后重试。");
             }
         }
         throw new Error("判题超时，请稍后在网页提交记录中查看结果。");
@@ -505,9 +631,25 @@ class LeetCodeApiClient {
         }
     ): IJudgeResult {
         const errors: string[] = [];
-        for (const [key, val] of Object.entries(raw || {})) {
-            if (/_error$/.test(key) && typeof val === "string" && val.trim().length > 0) {
+        const addErr = (val: any): void => {
+            if (typeof val === "string" && val.trim().length > 0 && !errors.includes(val.trim())) {
                 errors.push(val.trim());
+            }
+        };
+        // Prefer full_compile_error / full_runtime_error over short duplicates
+        if (raw) {
+            addErr(raw.full_compile_error || raw.compile_error);
+            addErr(raw.full_runtime_error || raw.runtime_error);
+            for (const [key, val] of Object.entries(raw)) {
+                if (
+                    /_error$/.test(key) &&
+                    key !== "compile_error" &&
+                    key !== "full_compile_error" &&
+                    key !== "runtime_error" &&
+                    key !== "full_runtime_error"
+                ) {
+                    addErr(val);
+                }
             }
         }
 
@@ -528,14 +670,24 @@ class LeetCodeApiClient {
                     ? raw.expected_code_answer
                     : expectedRaw?.code_answer;
             expectedAnswer = toLines(rawExpected);
-            stdout = toLines(raw.code_output ?? raw.std_output_list);
+
+            const stdList = toLines(raw.std_output_list);
+            const codeOut = toLines(raw.code_output);
+            stdout = stdList.some((s) => s.trim().length > 0) ? stdList : codeOut;
         } else {
             answer = toLines(raw.code_output);
             expectedAnswer = toLines(raw.expected_output);
             stdout = toLines(raw.std_output);
         }
+        // Do not render an empty Stdout box when LeetCode returns ["", ""]
+        if (stdout.every((s) => s.trim().length === 0)) {
+            stdout = [];
+        }
 
-        const statusMsg: string = raw.status_msg || (raw.run_success ? "Accepted" : "Failed");
+        const statusMsg: string =
+            raw.status_msg ||
+            STATUS_CODE_TO_NAME[Number(raw.status_code)] ||
+            (raw.run_success ? "Accepted" : "Failed");
         const passed: number = Number(raw.total_correct ?? 0);
         const total: number = Number(raw.total_testcases ?? 0);
 
@@ -570,19 +722,44 @@ class LeetCodeApiClient {
             expectedAnswer,
             stdout,
             errors,
+            compareResult: typeof raw.compare_result === "string" ? raw.compare_result : undefined,
             problemId: meta.problemId,
             problemTitle: meta.problemTitle,
         };
     }
 
-    private async parseCodeFile(filePath: string): Promise<{ problemId: string; language: string; code: string }> {
+    public async parseCodeFile(filePath: string): Promise<{ problemId: string; language: string; code: string }> {
         const content: string = await fse.readFile(filePath, "utf8");
         const headerMatch: RegExpMatchArray | null = content.match(/@lc\s+app=.*?\bid\s*=\s*(.+?)\s+lang\s*=\s*([^\s]+)/);
-        if (!headerMatch) {
-            throw new Error("未在当前文件中找到 @lc 元数据头（@lc app=... id=... lang=...），无法识别题目与语言。");
+
+        let problemId: string = headerMatch ? headerMatch[1].trim() : "";
+        let language: string = headerMatch ? headerMatch[2].trim() : "";
+
+        // Parity with vsc-leetcode-cli (file.js:metaByName): fallback to filename & extension when @lc header is absent
+        if (!problemId || !language) {
+            const baseName: string = path.basename(filePath);
+            const ext: string = path.extname(baseName).toLowerCase();
+            if (!problemId) {
+                const dotIdx: number = baseName.indexOf(".");
+                if (dotIdx > 0) {
+                    problemId = baseName.slice(0, dotIdx).trim();
+                }
+            }
+            if (!language) {
+                if (ext === ".py") {
+                    const defaultLang: string = vscode.workspace
+                        .getConfiguration("leetcodepp")
+                        .get<string>("defaultLanguage", "python3");
+                    language = defaultLang === "python" ? "python" : "python3";
+                } else if (EXT_TO_LANG[ext]) {
+                    language = EXT_TO_LANG[ext];
+                }
+            }
         }
-        const problemId: string = headerMatch[1].trim();
-        const language: string = headerMatch[2].trim();
+
+        if (!problemId || !language) {
+            throw new Error("未在当前文件中找到 @lc 元数据头，且无法从文件名推断题号与语言。");
+        }
 
         // Extract code strictly between @lc code=start and @lc code=end
         const lines: string[] = content.split(/\r?\n/);

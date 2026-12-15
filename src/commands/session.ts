@@ -7,6 +7,7 @@ import { leetCodeChannel } from "../leetCodeChannel";
 import { leetCodeManager } from "../leetCodeManager";
 import { ISessionInfo, leetCodeApiClient } from "../services/leetCodeApiClient";
 import { IQuickItemEx } from "../shared";
+import { isSessionExpiredError } from "../utils/httpUtils";
 import { DialogOptions, DialogType, promptForOpenOutputChannel, promptForSignIn } from "../utils/uiUtils";
 
 export async function getSessionList(): Promise<ISession[]> {
@@ -46,6 +47,11 @@ export async function manageSessions(): Promise<void> {
         await vscode.commands.executeCommand("leetcodepp.refreshExplorer");
     } catch (error: any) {
         leetCodeChannel.appendLine(`[Session Error] ${error?.stack || error}`);
+        if (isSessionExpiredError(error)) {
+            await leetCodeManager.handleSessionExpired();
+            promptForSignIn();
+            return;
+        }
         await promptForOpenOutputChannel("切换会话失败，请查看输出日志。", DialogType.error);
     }
 }
@@ -66,6 +72,11 @@ async function parseSessionsToPicks(includeOperations: boolean = false): Promise
         return picks;
     } catch (error: any) {
         leetCodeChannel.appendLine(`[Session Error] ${error?.stack || error}`);
+        if (isSessionExpiredError(error)) {
+            await leetCodeManager.handleSessionExpired();
+            promptForSignIn();
+            return [];
+        }
         await promptForOpenOutputChannel("获取会话列表失败，请查看输出日志。", DialogType.error);
         return [];
     }

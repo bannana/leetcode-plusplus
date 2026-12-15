@@ -74,7 +74,10 @@ class LeetCodeSubmissionProvider extends LeetCodeWebview {
             const rows: string = r.answer
                 .map((ans: string, idx: number) => {
                     const exp: string = r.expectedAnswer[idx];
-                    const pass: boolean = ans.trim() === exp.trim();
+                    const pass: boolean =
+                        r.compareResult && idx < r.compareResult.length
+                            ? r.compareResult[idx] === "1"
+                            : ans.trim() === exp.trim();
                     const rowCls: string = pass ? "lcpp-case-pass" : "lcpp-case-fail";
                     return `<div class="lcpp-case-row ${rowCls}">
                         <div class="lcpp-case-title">${pass ? "✔" : "✘"} Case ${idx + 1}</div>

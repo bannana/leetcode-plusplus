@@ -238,6 +238,14 @@ class LeetCodeManager extends EventEmitter {
         this.emit("statusChanged");
     }
 
+    public async handleSessionExpired(): Promise<void> {
+        this.currentUser = undefined;
+        this.userStatus = UserStatus.SignedOut;
+        leetCodeApiClient.clearMemoryCache();
+        await globalState.removeAll();
+        this.emit("statusChanged");
+    }
+
     public getStatus(): UserStatus {
         return this.userStatus;
     }

@@ -30,6 +30,7 @@ export interface IGraphQLQuestionData {
     categoryTitle?: string;
     sampleTestCase?: string;
     exampleTestcases?: string;
+    enableRunCode?: boolean;
     topicTags: Array<{ name: string; slug: string; translatedName?: string }>;
     codeSnippets: Array<{ lang: string; langSlug: string; code: string }>;
 }

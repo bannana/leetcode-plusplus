@@ -8,6 +8,7 @@ import { leetCodeTreeDataProvider } from "../explorer/LeetCodeTreeDataProvider";
 import { leetCodeChannel } from "../leetCodeChannel";
 import { leetCodeManager } from "../leetCodeManager";
 import { IJudgeResult, leetCodeApiClient } from "../services/leetCodeApiClient";
+import { isSessionExpiredError } from "../utils/httpUtils";
 import { DialogType, promptForOpenOutputChannel, promptForSignIn } from "../utils/uiUtils";
 import { getActiveFilePath } from "../utils/workspaceUtils";
 import { leetCodeSubmissionProvider } from "../webview/leetCodeSubmissionProvider";
@@ -34,6 +35,11 @@ export async function submitSolution(uri?: vscode.Uri): Promise<void> {
         leetCodeSubmissionProvider.showJudgeResult(result);
     } catch (error: any) {
         leetCodeChannel.appendLine(`[Submit Error] ${error?.stack || error}`);
+        if (isSessionExpiredError(error)) {
+            await leetCodeManager.handleSessionExpired();
+            promptForSignIn();
+            return;
+        }
         await promptForOpenOutputChannel(
             `提交代码失败: ${error?.message || error}，请查看输出日志。`,
             DialogType.error

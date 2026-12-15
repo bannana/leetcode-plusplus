@@ -9,6 +9,7 @@ import { leetCodeChannel } from "../leetCodeChannel";
 import { leetCodeManager } from "../leetCodeManager";
 import { IJudgeResult, leetCodeApiClient } from "../services/leetCodeApiClient";
 import { IQuickItemEx, UserStatus } from "../shared";
+import { isSessionExpiredError } from "../utils/httpUtils";
 import { DialogType, promptForOpenOutputChannel, promptForSignIn, showFileSelectDialog } from "../utils/uiUtils";
 import { getActiveFilePath } from "../utils/workspaceUtils";
 import { leetCodeSubmissionProvider } from "../webview/leetCodeSubmissionProvider";
@@ -96,6 +97,11 @@ export async function testSolution(uri?: vscode.Uri): Promise<void> {
         leetCodeSubmissionProvider.showJudgeResult(result);
     } catch (error: any) {
         leetCodeChannel.appendLine(`[Test Error] ${error?.stack || error}`);
+        if (isSessionExpiredError(error)) {
+            await leetCodeManager.handleSessionExpired();
+            promptForSignIn();
+            return;
+        }
         await promptForOpenOutputChannel(
             `运行测试失败: ${error?.message || error}，请查看输出日志。`,
             DialogType.error

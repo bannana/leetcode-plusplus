@@ -2,7 +2,11 @@
 // Licensed under the MIT license.
 
 import axios from "axios";
+import { getLeetCodeEndpoint } from "../commands/plugin";
+import { globalState } from "../globalState";
 import { leetCodeChannel } from "../leetCodeChannel";
+import { Endpoint } from "../shared";
+import { extractCsrfToken } from "../utils/httpUtils";
 import { ratingService } from "./ratingService";
 
 export type SolutionSourceKind = "official" | "0x3f" | "top-voted";
@@ -187,6 +191,21 @@ class SolutionService {
         }
     }
 
+    private getCnHeaders(): Record<string, string> {
+        const headers: Record<string, string> = { ...DEFAULT_HEADERS };
+        if (getLeetCodeEndpoint() === Endpoint.LeetCodeCN) {
+            const cookie: string | undefined = globalState.getCookie();
+            if (cookie) {
+                headers.Cookie = cookie;
+                const csrf: string | undefined = extractCsrfToken(cookie);
+                if (csrf) {
+                    headers["x-csrftoken"] = csrf;
+                }
+            }
+        }
+        return headers;
+    }
+
     private async querySolutionList(questionSlug: string, orderBy: string, first: number): Promise<any[]> {
         const res = await axios.post(
             GRAPHQL_CN_URL,
@@ -210,7 +229,7 @@ class SolutionService {
                 }`,
                 variables: { questionSlug, skip: 0, first, orderBy },
             },
-            { timeout: 15000, headers: DEFAULT_HEADERS }
+            { timeout: 15000, headers: this.getCnHeaders() }
         );
         const edges: any[] = res.data?.data?.questionSolutionArticles?.edges || [];
         return edges.map((e: any) => e?.node).filter(Boolean);
@@ -234,7 +253,7 @@ class SolutionService {
                 }`,
                 variables: { slug: articleSlug },
             },
-            { timeout: 15000, headers: DEFAULT_HEADERS }
+            { timeout: 15000, headers: this.getCnHeaders() }
         );
         return res.data?.data?.solutionArticle;
     }
