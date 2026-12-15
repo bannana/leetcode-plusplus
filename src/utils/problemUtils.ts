@@ -15,7 +15,10 @@ export function genFileExt(language: string): string {
 }
 
 export function sanitizeFileNameSegment(segment: string | undefined): string {
-    return String(segment || "").replace(/[<>:"/\\|?*]/g, "_").trim();
+    return String(segment || "")
+        .replace(/[<>:"/\\|?*]/g, "_")
+        .trim()
+        .replace(/[. ]+$/, "");
 }
 
 export function genFileName(node: IProblem, language: string): string {

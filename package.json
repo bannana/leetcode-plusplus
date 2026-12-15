@@ -568,7 +568,7 @@
                         },
                         "default": {
                             "default": {
-                                "folder": "",
+                                "folder": "${studyPlan}",
                                 "filename": "${id}.${kebab-case-name}.${ext}"
                             }
                         }

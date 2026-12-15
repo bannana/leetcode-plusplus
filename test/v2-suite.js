@@ -22,6 +22,7 @@ const mockConfig = {
 
 const executedCommands = [];
 const mockWebviewPanels = [];
+let mockQuickPickQueue = [];
 
 const origLoad = Module._load;
 Module._load = function (req, parent, isMain) {
@@ -67,6 +68,10 @@ Module._load = function (req, parent, isMain) {
                 showInformationMessage: async () => undefined,
                 showWarningMessage: async () => undefined,
                 showErrorMessage: async () => undefined,
+                showQuickPick: async (items) => {
+                    const resolver = mockQuickPickQueue.shift();
+                    return resolver ? resolver(items) : undefined;
+                },
                 withProgress: async (_opt, fn) => await fn({ report: () => {} }),
                 createWebviewPanel: (_vt, title) => {
                     const panel = {
@@ -311,7 +316,38 @@ async function runTests() {
         assert(html.includes("katex-html"), "Solution must render offline KaTeX formulas");
     });
 
-    // 8. Bundled dist/extension.js sanity check
+    // 8. First-time workspace + archive layout 2-step setup & path sanitization
+    await test("First-time setup recommends ${studyPlan} archive layout & sanitizes Windows folder segments", async () => {
+        const { selectWorkspaceFolder } = require("../out/src/utils/workspaceUtils");
+        const { sanitizeFileNameSegment } = require("../out/src/utils/problemUtils");
+
+        assert.strictEqual(sanitizeFileNameSegment("1. 滑动窗口与双指针... "), "1. 滑动窗口与双指针");
+        assert.strictEqual(sanitizeFileNameSegment('A:B/C?*"D'), "A_B_C___D");
+
+        const tmpWorkspace = path.join(os.tmpdir(), `lcpp-init-ws-${Date.now()}`);
+        mockConfig.workspaceFolder = "";
+        delete mockConfig.filePath;
+        try {
+            // Step 1: pick default folder (override value to tmpWorkspace for test), Step 2: pick first recommended (${studyPlan}), Step 3: justOpenFile
+            mockQuickPickQueue = [
+                (items) => ({ ...items[0], value: tmpWorkspace }),
+                (items) => {
+                    assert.strictEqual(items[0].value, "${studyPlan}", "First recommended archive option must be ${studyPlan}");
+                    return items[0];
+                },
+                (items) => items[0],
+            ];
+            const chosen = await selectWorkspaceFolder();
+            assert.strictEqual(chosen, tmpWorkspace);
+            assert.strictEqual(mockConfig.workspaceFolder, tmpWorkspace);
+            assert.strictEqual(mockConfig.filePath.default.folder, "${studyPlan}");
+            assert.strictEqual(mockConfig.filePath.default.filename, "${id}.${kebab-case-name}.${ext}");
+        } finally {
+            await fse.remove(tmpWorkspace).catch(() => {});
+        }
+    });
+
+    // 9. Bundled dist/extension.js sanity check
     await test("Bundled dist/extension.js loads cleanly", async () => {
         const ext = require("../dist/extension.js");
         assert.strictEqual(typeof ext.activate, "function");

@@ -88,37 +88,108 @@ async function determineLeetCodeFolder(): Promise<string> {
     let result: string;
     const picks: Array<IQuickItemEx<string>> = [
         {
-            label: "Default location",
+            label: "$(home) 默认目录",
             detail: `${path.join(os.homedir(), ".leetcode")}`,
             value: `${path.join(os.homedir(), ".leetcode")}`,
         },
         {
-            label: "$(file-directory) Browse...",
+            label: "$(file-directory) 自定义目录...",
+            detail: "手动选择一个本地文件夹保存题目代码",
             value: ":browse",
         },
     ];
     const choice: IQuickItemEx<string> | undefined = await vscode.window.showQuickPick(
         picks,
-        { placeHolder: "Select where you would like to save your Leetcode++ files" },
+        {
+            title: "初始化 Leetcode++ 代码保存目录 (1/2)",
+            placeHolder: "选择本地题目代码的保存根目录",
+            ignoreFocusOut: true,
+        },
     );
     if (!choice) {
-        result = "";
+        return "";
     } else if (choice.value === ":browse") {
         const directory: vscode.Uri[] | undefined = await showDirectorySelectDialog();
         if (!directory || directory.length < 1) {
-            result = "";
-        } else {
-            result = directory[0].fsPath;
+            return "";
         }
+        result = directory[0].fsPath;
     } else {
         result = choice.value;
     }
 
-    if (result) {
-        await getWorkspaceConfiguration().update("workspaceFolder", result, vscode.ConfigurationTarget.Global);
+    const config: vscode.WorkspaceConfiguration = getWorkspaceConfiguration();
+    const inspected = config.inspect<Record<string, any>>("filePath");
+    const hasCustomFilePath: boolean = Boolean(
+        inspected?.globalValue || inspected?.workspaceValue || inspected?.workspaceFolderValue
+    );
+
+    if (!hasCustomFilePath) {
+        const chosenFolderTemplate: string | undefined = await selectInitialArchiveLayout();
+        if (chosenFolderTemplate === undefined) {
+            // User cancelled step 2 before initialization completed
+            return "";
+        }
+        const existingFilePath: Record<string, any> = config.get<Record<string, any>>("filePath") || {};
+        const defaultFilename: string =
+            existingFilePath?.default?.filename || "${id}.${kebab-case-name}.${ext}";
+        await config.update(
+            "filePath",
+            {
+                ...existingFilePath,
+                default: {
+                    folder: chosenFolderTemplate,
+                    filename: defaultFilename,
+                },
+            },
+            vscode.ConfigurationTarget.Global
+        );
     }
 
+    await config.update("workspaceFolder", result, vscode.ConfigurationTarget.Global);
     return result;
+}
+
+async function selectInitialArchiveLayout(): Promise<string | undefined> {
+    const layoutPicks: Array<IQuickItemEx<string>> = [
+        {
+            label: "$(book) 按题单分目录 (推荐)",
+            description: "${studyPlan}",
+            detail: "例如：1. 滑动窗口与双指针/209.minimum-size-subarray-sum.cpp（非题单题目归入 general/）",
+            value: "${studyPlan}",
+        },
+        {
+            label: "$(list-flat) 全部平铺在根目录",
+            description: "无子目录",
+            detail: "例如：209.minimum-size-subarray-sum.cpp",
+            value: "",
+        },
+        {
+            label: "$(flame) 按难度分目录",
+            description: "${difficulty}",
+            detail: "例如：easy/1.two-sum.cpp、medium/209.minimum-size-subarray-sum.cpp",
+            value: "${difficulty}",
+        },
+        {
+            label: "$(code) 按编程语言分目录",
+            description: "${language}",
+            detail: "例如：cpp/209.minimum-size-subarray-sum.cpp、python3/209.minimum-size-subarray-sum.py",
+            value: "${language}",
+        },
+        {
+            label: "$(folder-library) 按题单 + 语言分目录",
+            description: "${studyPlan}/${language}",
+            detail: "例如：1. 滑动窗口与双指针/cpp/209.minimum-size-subarray-sum.cpp",
+            value: "${studyPlan}/${language}",
+        },
+    ];
+
+    const picked: IQuickItemEx<string> | undefined = await vscode.window.showQuickPick(layoutPicks, {
+        title: "选择本地代码归档方式 (2/2)",
+        placeHolder: "确定后即按此目录结构保存后续题目代码（后续如需微调可在 VS Code 设置中修改 leetcodepp.filePath）",
+        ignoreFocusOut: true,
+    });
+    return picked ? picked.value : undefined;
 }
 
 enum OpenOption {
