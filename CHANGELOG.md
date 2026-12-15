@@ -11,6 +11,10 @@ All notable changes to **Leetcode++** will be documented in this file.
 - **Ultra-Lean VSIX Package**: Eliminated all packaged `node_modules` via `esbuild` bundling and local KaTeX assets (~40 files total, < 2 MB).
 
 ### Added & Improved
+- **Study Plan Section Guides (`专题导读` / `本节讲解`)**: Automatically extracts prose explanations, diagrams, offline KaTeX math formulas, and interactive multi-language algorithm templates from 0x3F and custom discussion study plans, placed at position 0 of each topic/section with in-editor problem-link preview.
+- **First-Time Code Archive Layout Wizard**: On first workspace setup, prompts once to lock in the local folder organization (recommending `${studyPlan}` by study plan by default).
+- **Unified Official Sorting & Filter Center**: Merged official-list sorting (including Contest Rating asc/desc and Acceptance Rate asc/desc) into the View Title Bar filter menu while keeping study plans strictly in webpage order.
+- **Hardened Direct API & Proxy Support**: Full CLI-parity edge-case handling (expired session detection, Special Judge `compare_result`, `enableRunCode` & empty-testcase guards, GraphQL error propagation, rate-limit backoff retries, and VS Code `http.proxy` HTTPS CONNECT tunneling), backed by 25 automated unit & HTTP mock parity tests.
 - **cURL Login Support**: Paste `LEETCODE_SESSION` value, full Cookie, or browser "Copy as cURL" command directly into the login box.
 - **Rich Judge Result UI**: Color-coded status banner (`Accepted` / `Wrong Answer` / `TLE` / `Error`), runtime/memory percentiles, and side-by-side multi-case Output vs Expected comparison.
 - **Reset Default Code**: Added `重置默认代码` (`Reset Default Code`) command in editor context menu.
