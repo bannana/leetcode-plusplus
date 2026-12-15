@@ -539,6 +539,18 @@ class ExplorerNodeManager implements Disposable {
                 return nodes.sort((x: LeetCodeNode, y: LeetCodeNode) => Number(x.acceptanceRate) - Number(y.acceptanceRate));
             case SortingStrategy.AcceptanceRateDesc:
                 return nodes.sort((x: LeetCodeNode, y: LeetCodeNode) => Number(y.acceptanceRate) - Number(x.acceptanceRate));
+            case SortingStrategy.RatingAsc:
+                return nodes.sort((x: LeetCodeNode, y: LeetCodeNode) => {
+                    const rx: number = x.rating ?? Number.MAX_SAFE_INTEGER;
+                    const ry: number = y.rating ?? Number.MAX_SAFE_INTEGER;
+                    return rx - ry;
+                });
+            case SortingStrategy.RatingDesc:
+                return nodes.sort((x: LeetCodeNode, y: LeetCodeNode) => {
+                    const rx: number = x.rating ?? -1;
+                    const ry: number = y.rating ?? -1;
+                    return ry - rx;
+                });
             default:
                 return nodes;
         }

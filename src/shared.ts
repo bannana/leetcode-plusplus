@@ -114,6 +114,8 @@ export enum SortingStrategy {
     None = "None",
     AcceptanceRateAsc = "Acceptance Rate (Ascending)",
     AcceptanceRateDesc = "Acceptance Rate (Descending)",
+    RatingAsc = "Rating (Ascending)",
+    RatingDesc = "Rating (Descending)",
     FrequencyAsc = "Frequency (Ascending)",
     FrequencyDesc = "Frequency (Descending)",
 }

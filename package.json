@@ -282,14 +282,9 @@
                     "group": "overflow@5"
                 },
                 {
-                    "command": "leetcodepp.problems.sort",
-                    "when": "view == leetCodePPExplorer",
-                    "group": "overflow@6"
-                },
-                {
                     "command": "leetcodepp.signout",
                     "when": "view == leetCodePPExplorer",
-                    "group": "overflow@7"
+                    "group": "overflow@6"
                 }
             ],
             "view/item/context": [
@@ -629,6 +624,8 @@
                         "scope": "application",
                         "enum": [
                             "None",
+                            "Rating (Ascending)",
+                            "Rating (Descending)",
                             "Acceptance Rate (Ascending)",
                             "Acceptance Rate (Descending)"
                         ],

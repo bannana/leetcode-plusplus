@@ -51,27 +51,38 @@ export function getLeetCodeEndpoint(): string {
     return leetCodeConfig.get<string>("endpoint", Endpoint.LeetCodeCN);
 }
 
-const SORT_ORDER: SortingStrategy[] = [
-    SortingStrategy.None,
-    SortingStrategy.AcceptanceRateAsc,
-    SortingStrategy.AcceptanceRateDesc,
+const SORT_OPTIONS: Array<{ strategy: SortingStrategy; label: string }> = [
+    { strategy: SortingStrategy.None, label: "默认 (按题号升序)" },
+    { strategy: SortingStrategy.RatingAsc, label: "周赛 Rating (从低到高)" },
+    { strategy: SortingStrategy.RatingDesc, label: "周赛 Rating (从高到低)" },
+    { strategy: SortingStrategy.AcceptanceRateAsc, label: "通过率 (从低到高)" },
+    { strategy: SortingStrategy.AcceptanceRateDesc, label: "通过率 (从高到低)" },
 ];
 
-export async function switchSortingStrategy(): Promise<void> {
+export function getSortingStrategyLabel(strategy: SortingStrategy): string {
+    const found = SORT_OPTIONS.find((o) => o.strategy === strategy);
+    return found ? found.label : strategy;
+}
+
+export async function switchSortingStrategy(): Promise<boolean> {
     const currentStrategy: SortingStrategy = getSortingStrategy();
-    const picks: Array<IQuickItemEx<string>> = SORT_ORDER.map((s: SortingStrategy) => ({
-        label: `${currentStrategy === s ? "$(check)" : "    "} ${s}`,
-        value: s,
+    const picks: Array<IQuickItemEx<string>> = SORT_OPTIONS.map((opt) => ({
+        label: `${currentStrategy === opt.strategy ? "$(check)" : "    "} ${opt.label}`,
+        description: opt.strategy,
+        value: opt.strategy,
     }));
 
-    const choice: IQuickItemEx<string> | undefined = await vscode.window.showQuickPick(picks);
+    const choice: IQuickItemEx<string> | undefined = await vscode.window.showQuickPick(picks, {
+        placeHolder: "选择官方题库排序方式（灵神题单与自定义题单始终保持网页原顺序）",
+    });
     if (!choice || choice.value === currentStrategy) {
-        return;
+        return false;
     }
 
     const leetCodeConfig: vscode.WorkspaceConfiguration = vscode.workspace.getConfiguration("leetcodepp");
     await leetCodeConfig.update("problems.sortStrategy", choice.value, true);
     await leetCodeTreeDataProvider.refresh();
+    return true;
 }
 
 export function getSortingStrategy(): SortingStrategy {
