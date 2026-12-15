@@ -5,7 +5,7 @@
     "schemaVersion": 2,
     "sourceType": "builtin-0x3f",
     "sourceUrl": "https://leetcode.cn/circle/discuss/0viNMK/",
-    "updatedAt": "2026-12-15T16:14:39.413Z",
+    "updatedAt": "2026-12-15T16:27:15.427Z",
     "sections": [
       {
         "id": "0x3f-1::s1",
@@ -844,7 +844,8 @@
                 "note": "会员题",
                 "isPremiumHint": true
               }
-            ]
+            ],
+            "introMarkdown": "本质是相向双指针。"
           },
           {
             "id": "0x3f-1::s17",
@@ -1942,7 +1943,7 @@
       }
     ],
     "problems": [],
-    "introMarkdown": "![滑动窗口题单 双指针题单 力扣题目 灵茶山艾府 灵神 灵神题单](https://pic.leetcode.cn/1718242805-sqSjqc-lc1456.png)\n\n如果你刚开始刷题，还不熟悉**基本编程语法**和**常用库函数**，推荐先刷力扣官方的入门题单：\n\n- [「新」动计划 · 编程入门](https://leetcode.cn/studyplan/primers-list/)\n\n有了一些简单题的积累，就可以开始刷我的题单啦~\n\n下面的题目已按照难度分排序，右侧数字为难度分。\n\n在刷题的过程中，如果遇到难度很大，题解都看不懂的题目，建议直接收藏，过段时间再来做。"
+    "introMarkdown": "![滑动窗口题单 双指针题单 力扣题目 灵茶山艾府 灵神 灵神题单](https://pic.leetcode.cn/1718242805-sqSjqc-lc1456.png)\n\n如果你刚开始刷题，还不熟悉**基本编程语法**和**常用库函数**，推荐先刷力扣官方的入门题单：\n\n- [「新」动计划 · 编程入门](https://leetcode.cn/studyplan/primers-list/)\n\n有了一些简单题的积累，就可以开始刷我的题单啦~\n\n下面的题目已按照难度分排序，右侧数字为难度分。\n\n在刷题的过程中，如果遇到难度很大，题解都看不懂的题目，建议直接收藏，过段时间再来做。\n\n### 思考\n\n做了一些题目后，请总结：滑动窗口和双指针的区别是什么？\n\n欢迎在评论区发表你的做题总结。"
   },
   {
     "id": "0x3f-2",
@@ -1950,7 +1951,7 @@
     "schemaVersion": 2,
     "sourceType": "builtin-0x3f",
     "sourceUrl": "https://leetcode.cn/circle/discuss/SqopEo/",
-    "updatedAt": "2026-12-15T16:14:39.680Z",
+    "updatedAt": "2026-12-15T16:27:15.688Z",
     "sections": [
       {
         "id": "0x3f-2::s1",
@@ -2896,7 +2897,7 @@
     "schemaVersion": 2,
     "sourceType": "builtin-0x3f",
     "sourceUrl": "https://leetcode.cn/circle/discuss/9oZFK9/",
-    "updatedAt": "2026-12-15T16:14:39.911Z",
+    "updatedAt": "2026-12-15T16:27:15.907Z",
     "sections": [
       {
         "id": "0x3f-3::s1",
@@ -3331,7 +3332,7 @@
     "schemaVersion": 2,
     "sourceType": "builtin-0x3f",
     "sourceUrl": "https://leetcode.cn/circle/discuss/YiXPXW/",
-    "updatedAt": "2026-12-15T16:14:40.151Z",
+    "updatedAt": "2026-12-15T16:27:16.854Z",
     "sections": [
       {
         "id": "0x3f-4::s1",
@@ -3818,7 +3819,7 @@
         "title": "穿过迷宫的最少移动次数"
       }
     ],
-    "introMarkdown": "![网格图题单 DFS BFS 网格图题目 图论 灵茶山艾府 灵神 灵神题单](https://pic.leetcode.cn/1724834645-OYGBxU-grid004.png)\n\n> 小小贪吃蛇，移动花样多。\n平移加旋转，为把迷宫破。\n代码复代码，bug 何其多。\n六步化一步，AC 定我夺。"
+    "introMarkdown": "![网格图题单 DFS BFS 网格图题目 图论 灵茶山艾府 灵神 灵神题单](https://pic.leetcode.cn/1724834645-OYGBxU-grid004.png)\n\n> 小小贪吃蛇，移动花样多。\n平移加旋转，为把迷宫破。\n代码复代码，bug 何其多。\n六步化一步，AC 定我夺。\n\n### 思考题\n\n1. 对于 $m$ 行 $n$ 列的网格图，BFS 的队列最多消耗多少空间？DFS 的递归栈最多消耗多少空间？\n2. 构造一个网格图，让 DFS 的递归深度尽量大。如果起点是 $(0,0)$ 要如何构造？如果起点是 $(i,j)$ 要如何构造？\n\n欢迎在评论区发表你的思路。"
   },
   {
     "id": "0x3f-5",
@@ -3826,7 +3827,7 @@
     "schemaVersion": 2,
     "sourceType": "builtin-0x3f",
     "sourceUrl": "https://leetcode.cn/circle/discuss/dHn9Vk/",
-    "updatedAt": "2026-12-15T16:14:40.426Z",
+    "updatedAt": "2026-12-15T16:27:17.123Z",
     "sections": [
       {
         "id": "0x3f-5::s1",
@@ -4324,7 +4325,8 @@
             "title": "所有数对中数位不同之和",
             "parsedRating": 1645
           }
-        ]
+        ],
+        "introMarkdown": "**十进制拆位**"
       },
       {
         "id": "0x3f-5::s7",
@@ -4693,7 +4695,7 @@
     "schemaVersion": 2,
     "sourceType": "builtin-0x3f",
     "sourceUrl": "https://leetcode.cn/circle/discuss/01LUak/",
-    "updatedAt": "2026-12-15T16:14:40.758Z",
+    "updatedAt": "2026-12-15T16:27:17.426Z",
     "sections": [
       {
         "id": "0x3f-6::s1",
@@ -5194,7 +5196,8 @@
                 "note": "会员题",
                 "isPremiumHint": true
               }
-            ]
+            ],
+            "introMarkdown": "一般是刷表法。"
           },
           {
             "id": "0x3f-6::s8",
@@ -5962,7 +5965,7 @@
     "schemaVersion": 2,
     "sourceType": "builtin-0x3f",
     "sourceUrl": "https://leetcode.cn/circle/discuss/tXLS3i/",
-    "updatedAt": "2026-12-15T16:14:41.198Z",
+    "updatedAt": "2026-12-15T16:27:17.905Z",
     "sections": [
       {
         "id": "0x3f-7::s2",
@@ -6156,7 +6159,8 @@
             "introMarkdown": "有两种做法：\n\n1. 定义状态 $f[i]$ 表示以 $a[i]$ 结尾的最大子数组和，不和 $i$ 左边拼起来就是 $f[i]=a[i]$，和 $i$ 左边拼起来就是 $f[i]=f[i-1]+a[i]$，取最大值就得到了状态转移方程 $f[i]=\\max(f[i−1],0)+a[i]$，答案为 $\\max(f)$。这个做法也叫做 Kadane 算法。\n2. 用 [前缀和](https://leetcode.cn/problems/range-sum-query-immutable/solution/qian-zhui-he-ji-qi-kuo-zhan-fu-ti-dan-py-vaar/)，转化成 [121. 买卖股票的最佳时机](https://leetcode.cn/problems/best-time-to-buy-and-sell-stock/)。"
           }
         ],
-        "problems": []
+        "problems": [],
+        "introMarkdown": "### 思考题\n\n完成本章后，请思考：什么时候要返回 $f[n]$，什么时候要返回 $\\max(f)$？"
       },
       {
         "id": "0x3f-7::s8",
@@ -11166,7 +11170,8 @@
         ]
       }
     ],
-    "problems": []
+    "problems": [],
+    "introMarkdown": "掌握动态规划（DP）是没有捷径的，咱们唯一能做的，就是投入时间猛猛刷题。好比学数学，只看书看视频而不做习题，是不能说学会的。\n\n我能做的，是帮你节省找题的时间，并把这些题分类整理好。有着相同套路的题，一起做效率会更高，也更能领悟到 DP 的精髓。每个小节的题目已按照难度分排序（右侧数字为难度分）。\n\n![动态规划算法题 DP题单 动态规划题单 入门动态规划题目 动态规划新手教程 力扣DP 力扣动态规划 leetcode动态规划 leetcode dp 灵茶山艾府 灵神 灵神题单](https://pic.leetcode.cn/1710769845-JRnIfA-dp-2.jpg)\n\n**记忆化搜索**是新手村神器（甚至可以用到游戏后期），推荐先看 [动态规划入门：从记忆化搜索到递推](https://www.bilibili.com/video/BV1Xj411K7oF/)。\n\n> 但记忆化搜索并不是万能的，某些题目只有写成递推，才能结合数据结构等来优化时间复杂度，多数题目还可以优化空间复杂度。所以在写完记忆化搜索后，推荐把递推的代码也写一下。熟练之后直接写递推也可以。\n\n有时候，思考「**最后一步发生了什么**」能启发我们找到子问题，进而得到状态定义和状态转移方程。"
   },
   {
     "id": "0x3f-8",
@@ -11174,7 +11179,7 @@
     "schemaVersion": 2,
     "sourceType": "builtin-0x3f",
     "sourceUrl": "https://leetcode.cn/circle/discuss/mOr1u6/",
-    "updatedAt": "2026-12-15T16:14:41.657Z",
+    "updatedAt": "2026-12-15T16:27:18.281Z",
     "sections": [
       {
         "id": "0x3f-8::s1",
@@ -13867,7 +13872,8 @@
                 "note": "会员题",
                 "isPremiumHint": true
               }
-            ]
+            ],
+            "introMarkdown": "基于堆的反悔贪心。"
           },
           {
             "id": "0x3f-8::s40",
@@ -15777,7 +15783,7 @@
     "schemaVersion": 2,
     "sourceType": "builtin-0x3f",
     "sourceUrl": "https://leetcode.cn/circle/discuss/IYT3ss/",
-    "updatedAt": "2026-12-15T16:14:41.990Z",
+    "updatedAt": "2026-12-15T16:27:18.602Z",
     "sections": [
       {
         "id": "0x3f-9::s2",
@@ -16447,7 +16453,8 @@
                 "title": "最大公约数相等的子序列数量",
                 "note": "更快的做法"
               }
-            ]
+            ],
+            "introMarkdown": "数论中的容斥原理。"
           },
           {
             "id": "0x3f-9::s14",
@@ -18094,7 +18101,7 @@
       }
     ],
     "problems": [],
-    "introMarkdown": "![数学题单 数学题目 力扣数学题单 leetcode数学 数论 组合 博弈 几何 随机 灵茶山艾府 灵神 灵神题单](https://pic.leetcode.cn/1715418671-whQQdB-meme-math-bf-math.png)\n\n> 图：暴力？NO！数学做法，降维打击！"
+    "introMarkdown": "![数学题单 数学题目 力扣数学题单 leetcode数学 数论 组合 博弈 几何 随机 灵茶山艾府 灵神 灵神题单](https://pic.leetcode.cn/1715418671-whQQdB-meme-math-bf-math.png)\n\n> 图：暴力？NO！数学做法，降维打击！\n\n本文全面整理了力扣上的数学相关题目，其中数论和组合数学的题目较多。\n\n部分题目（尤其是组合数学）会涉及到取模，我写了一篇详细的取模教程，请看 [模运算的世界：当加减乘除遇上取模](https://leetcode.cn/circle/discuss/mDfnkW/)。"
   },
   {
     "id": "0x3f-10",
@@ -18102,7 +18109,7 @@
     "schemaVersion": 2,
     "sourceType": "builtin-0x3f",
     "sourceUrl": "https://leetcode.cn/circle/discuss/g6KTKL/",
-    "updatedAt": "2026-12-15T16:14:42.376Z",
+    "updatedAt": "2026-12-15T16:27:18.982Z",
     "sections": [
       {
         "id": "0x3f-10::s2",
@@ -20674,7 +20681,8 @@
                 "note": "会员题",
                 "isPremiumHint": true
               }
-            ]
+            ],
+            "introMarkdown": "从一般到特殊。"
           },
           {
             "id": "0x3f-10::s34",
@@ -21920,7 +21928,7 @@
       }
     ],
     "problems": [],
-    "introMarkdown": "![贪心题单 贪心题目 力扣贪心题单 leetcode贪心 greedy 灵茶山艾府 灵神 灵神题单](https://pic.leetcode.cn/1719584528-kEceMX-greedy-vs-dp-c.jpg)\n\n> 有时候，很难一眼看出一道题是贪心还是 DP。"
+    "introMarkdown": "![贪心题单 贪心题目 力扣贪心题单 leetcode贪心 greedy 灵茶山艾府 灵神 灵神题单](https://pic.leetcode.cn/1719584528-kEceMX-greedy-vs-dp-c.jpg)\n\n> 有时候，很难一眼看出一道题是贪心还是 DP。\n\n为方便大家练习，我把比较套路的贪心题目放在前面，更灵活的思维题和构造题放在后面。每个小节的题目均按照从易到难的顺序排列。\n\n**如果做题时没有思路，推荐看看本文第五章的「思考清单」。**\n\n### 答疑\n\n**问**：贪心和 DP 的区别是什么？\n\n**答**：DP 可以视为带记忆化的暴力搜索，只要不遗漏任何分支，答案一定是对的。贪心可以视为带剪枝的搜索，如果贪心策略不对，就容易贪过头，把正确的分支给剪掉。\n\n**问**：有没有万能方法，判断一道题是贪心还是 DP？\n\n**答**：如果不知道题目类型，把 DP 想成贪心的大有人在。我的建议是**先思考 DP 能不能做，再思考贪心**。如果 DP 的时间复杂度足以通过题目，就不用思考贪心策略了。\n\n此外，这也说明按照题单刷题的缺点：提前知道题目类型，跳过了一些思考步骤。如何弥补这个缺点？请看 [如何科学刷题](https://leetcode.cn/circle/discuss/RvFUtj/)。"
   },
   {
     "id": "0x3f-11",
@@ -21928,7 +21936,7 @@
     "schemaVersion": 2,
     "sourceType": "builtin-0x3f",
     "sourceUrl": "https://leetcode.cn/circle/discuss/K0n2gO/",
-    "updatedAt": "2026-12-15T16:14:42.679Z",
+    "updatedAt": "2026-12-15T16:27:19.288Z",
     "sections": [
       {
         "id": "0x3f-11::s1",
@@ -24912,7 +24920,7 @@
     "schemaVersion": 2,
     "sourceType": "builtin-0x3f",
     "sourceUrl": "https://leetcode.cn/circle/discuss/SJFwQI/",
-    "updatedAt": "2026-12-15T16:14:43.020Z",
+    "updatedAt": "2026-12-15T16:27:19.592Z",
     "sections": [
       {
         "id": "0x3f-12::s1",

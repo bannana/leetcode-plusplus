@@ -371,6 +371,9 @@ async function runTests() {
             "![cover](https://pic.leetcode.cn/demo.png)",
             "专题开篇说明文字，包含学习路线建议。",
             "",
+            "## 前言",
+            "掌握 DP 没有捷径，多刷题！",
+            "",
             "## §1.1 定长滑动窗口",
             "核心公式：$[l, r]$ 长度为 $r - l + 1$。",
             "```cpp [sol-C++]",
@@ -382,6 +385,16 @@ async function runTests() {
             "- [1456. 定长子串中元音的最大数目](https://leetcode.cn/problems/maximum-number-of-vowels-in-a-substring-of-given-length/) 1263",
             "**思维扩展**：",
             "- [209. 长度最小的子数组](https://leetcode.cn/problems/minimum-size-subarray-sum/)",
+            "",
+            "### 思考题",
+            "何时返回 $f[n]$？",
+            "",
+            "## §1.2 刷表法",
+            "一般是刷表法。",
+            "- [70. 爬楼梯](https://leetcode.cn/problems/climbing-stairs/)",
+            "",
+            "## 算法题单",
+            "1. [其他题单](https://leetcode.cn/circle/discuss/abc/)",
         ].join("\n");
 
         const parsed = parseDiscussMarkdown(sampleMd, {
@@ -392,12 +405,15 @@ async function runTests() {
         });
         assert.strictEqual(parsed.schemaVersion, STUDY_PLAN_SCHEMA_VERSION);
         assert(parsed.introMarkdown && parsed.introMarkdown.includes("pic.leetcode.cn/demo.png"));
-        assert.strictEqual(parsed.sections.length, 1);
+        assert(parsed.introMarkdown.includes("掌握 DP 没有捷径"), "Empty ## 前言 must be rescued into plan.introMarkdown");
+        assert.strictEqual(parsed.sections.length, 2, "Boilerplate ## 算法题单 & rescued ## 前言 must not appear as empty sections");
         const sec = parsed.sections[0];
         assert.strictEqual(sec.problems.length, 2);
         assert(sec.introMarkdown && sec.introMarkdown.includes("核心公式"));
         assert(sec.introMarkdown.includes("```cpp [sol-C++]"));
+        assert(sec.introMarkdown.includes("### 思考题") && sec.introMarkdown.includes("何时返回"), "Nested ### 思考题 must be rescued into parent section");
         assert(!sec.introMarkdown.includes("思维扩展"), "Bare mid-list divider label must be filtered");
+        assert.strictEqual(parsed.sections[1].introMarkdown, "一般是刷表法。", "Short substantive 1-sentence note must be kept");
 
         leetCodeStudyPlanIntroProvider.showIntro({
             title: sec.title,

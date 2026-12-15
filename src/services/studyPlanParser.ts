@@ -250,9 +250,55 @@ export function parseDiscussMarkdown(
     };
     attachIntros(plan.sections);
 
-    // Prune empty sections (e.g., intro/outro headings with no problems)
-    plan.sections = pruneEmptySections(plan.sections);
+    // Rescue substantive prose from empty non-boilerplate sections (e.g., 前言, 答疑, 思考题)
+    // into their parent section or top-level plan intro before pruning empty nodes.
+    const rescuedTopChunks: string[] = [];
+    plan.sections = pruneAndRescueEmptySections(plan.sections, rescuedTopChunks);
+    if (rescuedTopChunks.length > 0) {
+        const mergedTop: string = [plan.introMarkdown, ...rescuedTopChunks].filter(Boolean).join("\n\n").trim();
+        if (mergedTop) {
+            plan.introMarkdown = mergedTop;
+        }
+    }
     return plan;
+}
+
+function isBoilerplateOrPointerSection(title: string, introMarkdown?: string): boolean {
+    if (/^(?:算法题单|关联题单|分类题单|更新日志|版权声明)$/.test(title.trim())) {
+        return true;
+    }
+    if (/到这里就结束了/.test(title)) {
+        return true;
+    }
+    if (!introMarkdown) {
+        return true;
+    }
+    // Pure cross-reference pointer like "见 [单调栈题单](...)。"
+    const stripped: string = introMarkdown
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .replace(/[*_`>\-\s•·「」【】（）()，,。；;：:]/g, "");
+    if (/^见.*题单/.test(stripped) && stripped.length < 40) {
+        return true;
+    }
+    return false;
+}
+
+function pruneAndRescueEmptySections(sections: IStudyPlanSection[], parentRescueChunks: string[]): IStudyPlanSection[] {
+    const kept: IStudyPlanSection[] = [];
+    for (const sec of sections) {
+        const childRescued: string[] = [];
+        sec.sections = pruneAndRescueEmptySections(sec.sections, childRescued);
+        if (childRescued.length > 0) {
+            sec.introMarkdown = [sec.introMarkdown, ...childRescued].filter(Boolean).join("\n\n").trim();
+        }
+        if (sec.problems.length > 0 || sec.sections.length > 0) {
+            kept.push(sec);
+        } else if (sec.introMarkdown && !isBoilerplateOrPointerSection(sec.title, sec.introMarkdown)) {
+            const headingPrefix: string = /^前言|引言|写在前面$/i.test(sec.title.trim()) ? "" : `### ${sec.title}\n\n`;
+            parentRescueChunks.push(`${headingPrefix}${sec.introMarkdown}`);
+        }
+    }
+    return kept;
 }
 
 function isBareDividerLabel(trimmedLine: string): boolean {
@@ -301,13 +347,13 @@ function finalizeIntroMarkdown(lines?: string[]): string | undefined {
         return undefined;
     }
 
-    // Keep if it contains an image, code fence, link, math, or meaningful prose (>= 10 visible chars)
+    // Keep if it contains an image, code fence, link, math, or meaningful prose (>= 5 visible chars)
     const hasRichContent: boolean =
         body.includes("![") || body.includes("```") || body.includes("](") || body.includes("$");
     const plainLen: number = body
         .replace(/[#>*_`~\-—–:：\s]/g, "")
         .length;
-    if (!hasRichContent && plainLen < 10) {
+    if (!hasRichContent && plainLen < 5) {
         return undefined;
     }
     return body;
