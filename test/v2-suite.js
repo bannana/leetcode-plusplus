@@ -342,6 +342,18 @@ async function runTests() {
             assert.strictEqual(mockConfig.workspaceFolder, tmpWorkspace);
             assert.strictEqual(mockConfig.filePath.default.folder, "${studyPlan}");
             assert.strictEqual(mockConfig.filePath.default.filename, "${id}.${kebab-case-name}.${ext}");
+
+            // Step 2 dismissed (Esc -> undefined) must fall back to recommended ${studyPlan} and proceed
+            mockConfig.workspaceFolder = "";
+            delete mockConfig.filePath;
+            mockQuickPickQueue = [
+                (items) => ({ ...items[0], value: tmpWorkspace }),
+                () => undefined,
+                (items) => items[0],
+            ];
+            const chosenOnSkip = await selectWorkspaceFolder();
+            assert.strictEqual(chosenOnSkip, tmpWorkspace);
+            assert.strictEqual(mockConfig.filePath.default.folder, "${studyPlan}");
         } finally {
             await fse.remove(tmpWorkspace).catch(() => {});
         }

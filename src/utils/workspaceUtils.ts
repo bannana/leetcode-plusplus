@@ -125,11 +125,9 @@ async function determineLeetCodeFolder(): Promise<string> {
     );
 
     if (!hasCustomFilePath) {
-        const chosenFolderTemplate: string | undefined = await selectInitialArchiveLayout();
-        if (chosenFolderTemplate === undefined) {
-            // User cancelled step 2 before initialization completed
-            return "";
-        }
+        const pickedTemplate: string | undefined = await selectInitialArchiveLayout();
+        // If user dismisses step 2 (Esc), fall back to the recommended ${studyPlan} layout
+        const chosenFolderTemplate: string = pickedTemplate !== undefined ? pickedTemplate : "${studyPlan}";
         const existingFilePath: Record<string, any> = config.get<Record<string, any>>("filePath") || {};
         const defaultFilename: string =
             existingFilePath?.default?.filename || "${id}.${kebab-case-name}.${ext}";
