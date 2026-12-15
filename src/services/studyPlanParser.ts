@@ -1,0 +1,452 @@
+// Copyright (c) Leetcode++ Contributors.
+// Licensed under the MIT license.
+
+export interface IStudyPlanProblem {
+    id: string;
+    slug: string;
+    title: string;
+    parsedRating?: number;
+    note?: string;
+    isPremiumHint?: boolean;
+}
+
+export interface IStudyPlanSection {
+    id: string;
+    title: string;
+    sections: IStudyPlanSection[];
+    problems: IStudyPlanProblem[];
+}
+
+export interface IStudyPlan {
+    id: string;
+    title: string;
+    sourceType: "builtin-0x3f" | "discuss-url" | "local-file";
+    sourceUrl?: string;
+    updatedAt?: string;
+    sections: IStudyPlanSection[];
+    problems: IStudyPlanProblem[];
+}
+
+export interface I0x3FTopicLink {
+    index: number;
+    title: string;
+    shortTitle: string;
+    url: string;
+    uuid?: string;
+    topicId?: string;
+}
+
+const HEADING_REGEX: RegExp = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
+const PROBLEM_LINK_REGEX: RegExp = /\[([^\]]+)\]\((https?:\/\/leetcode\.(?:cn|com)\/problems\/([a-zA-Z0-9-]+)(?:\/([^)\s]*))?)\)(.*)/;
+
+/**
+ * Extracts the 12+ ordered topic study-plan links from 0x3F's index post ("如何科学刷题？").
+ */
+export function parseIndexPostFor0x3FLinks(markdown: string): I0x3FTopicLink[] {
+    const lines: string[] = markdown.split(/\r?\n/);
+    const results: I0x3FTopicLink[] = [];
+    const seenUrls: Set<string> = new Set();
+
+    // Prefer links under the "完整题单" section if present
+    let inFullListSection: boolean = false;
+    let foundFullListHeader: boolean = false;
+
+    for (const rawLine of lines) {
+        const line: string = rawLine.trim();
+        if (/^#{1,6}\s+.*完整题单/.test(line)) {
+            inFullListSection = true;
+            foundFullListHeader = true;
+            continue;
+        }
+        if (inFullListSection && /^#{1,4}\s+/.test(line)) {
+            // Next heading at same or higher level ends "完整题单"
+            break;
+        }
+        if (!inFullListSection) {
+            continue;
+        }
+        const linkMatch: RegExpMatchArray | null = line.match(
+            /^\d+\.\s+\[([^\]]+)\]\((https?:\/\/leetcode\.cn\/(?:circle\/discuss\/([a-zA-Z0-9]+)|discuss\/post\/(\d+)(?:\/[^)]*)?)\/?)\)/
+        );
+        if (linkMatch) {
+            const rawTitle: string = linkMatch[1].trim();
+            const url: string = linkMatch[2].trim();
+            const uuid: string | undefined = linkMatch[3];
+            const topicId: string | undefined = linkMatch[4];
+            if (seenUrls.has(url)) {
+                continue;
+            }
+            seenUrls.add(url);
+            const idx: number = results.length + 1;
+            const shortTitle: string = rawTitle.replace(/[（(][^）)]*[）)]\s*$/, "").trim() || rawTitle;
+            results.push({
+                index: idx,
+                title: rawTitle,
+                shortTitle: `${idx}. ${shortTitle}`,
+                url,
+                uuid,
+                topicId,
+            });
+        }
+    }
+
+    // Fallback: scan whole document for numbered circle/discuss links if header name changed
+    if (!foundFullListHeader || results.length === 0) {
+        for (const rawLine of lines) {
+            const line: string = rawLine.trim();
+            const linkMatch: RegExpMatchArray | null = line.match(
+                /^\d+\.\s+\[([^\]]+)\]\((https?:\/\/leetcode\.cn\/(?:circle\/discuss\/([a-zA-Z0-9]+)|discuss\/post\/(\d+)(?:\/[^)]*)?)\/?)\)/
+            );
+            if (linkMatch) {
+                const rawTitle: string = linkMatch[1].trim();
+                const url: string = linkMatch[2].trim();
+                if (seenUrls.has(url)) {
+                    continue;
+                }
+                seenUrls.add(url);
+                const idx: number = results.length + 1;
+                const shortTitle: string = rawTitle.replace(/[（(][^）)]*[）)]\s*$/, "").trim() || rawTitle;
+                results.push({
+                    index: idx,
+                    title: rawTitle,
+                    shortTitle: `${idx}. ${shortTitle}`,
+                    url,
+                    uuid: linkMatch[3],
+                    topicId: linkMatch[4],
+                });
+            }
+        }
+    }
+
+    return results;
+}
+
+/**
+ * Parses a LeetCode discussion Markdown post into a hierarchical study plan,
+ * strictly preserving the original webpage section and problem order.
+ */
+export function parseDiscussMarkdown(
+    markdown: string,
+    meta: {
+        id: string;
+        title: string;
+        sourceType: "builtin-0x3f" | "discuss-url" | "local-file";
+        sourceUrl?: string;
+    }
+): IStudyPlan {
+    const plan: IStudyPlan = {
+        id: meta.id,
+        title: cleanHeadingTitle(meta.title),
+        sourceType: meta.sourceType,
+        sourceUrl: meta.sourceUrl,
+        updatedAt: new Date().toISOString(),
+        sections: [],
+        problems: [],
+    };
+
+    const lines: string[] = markdown.split(/\r?\n/);
+    const stack: Array<{ level: number; section: IStudyPlanSection }> = [];
+    let sectionSeq: number = 0;
+    let inCodeFence: boolean = false;
+
+    for (const rawLine of lines) {
+        const line: string = rawLine.trim();
+        if (line.startsWith("```")) {
+            inCodeFence = !inCodeFence;
+            continue;
+        }
+        if (inCodeFence || !line) {
+            continue;
+        }
+
+        const headingMatch: RegExpMatchArray | null = line.match(HEADING_REGEX);
+        if (headingMatch) {
+            const level: number = headingMatch[1].length;
+            const headingTitle: string = cleanHeadingTitle(headingMatch[2]);
+            if (!headingTitle) {
+                continue;
+            }
+            sectionSeq++;
+            const newSection: IStudyPlanSection = {
+                id: `${meta.id}::s${sectionSeq}`,
+                title: headingTitle,
+                sections: [],
+                problems: [],
+            };
+
+            while (stack.length > 0 && stack[stack.length - 1].level >= level) {
+                stack.pop();
+            }
+            if (stack.length === 0) {
+                plan.sections.push(newSection);
+            } else {
+                stack[stack.length - 1].section.sections.push(newSection);
+            }
+            stack.push({ level, section: newSection });
+            continue;
+        }
+
+        const problem: IStudyPlanProblem | undefined = parseProblemLine(line);
+        if (problem) {
+            if (stack.length > 0) {
+                stack[stack.length - 1].section.problems.push(problem);
+            } else {
+                plan.problems.push(problem);
+            }
+        }
+    }
+
+    // Prune empty sections (e.g., intro/outro headings with no problems)
+    plan.sections = pruneEmptySections(plan.sections);
+    return plan;
+}
+
+function cleanHeadingTitle(raw: string): string {
+    return raw
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .replace(/[*_`~]/g, "")
+        .replace(/<[^>]+>/g, "")
+        .trim();
+}
+
+function parseProblemLine(line: string): IStudyPlanProblem | undefined {
+    // Only consider lines with a LeetCode problem link
+    const match: RegExpMatchArray | null = line.match(PROBLEM_LINK_REGEX);
+    if (!match) {
+        return undefined;
+    }
+
+    const linkText: string = match[1].trim();
+    const slug: string = match[3].trim().toLowerCase();
+    const restPath: string = (match[4] || "").toLowerCase();
+    const trailingRaw: string = (match[5] || "").trim();
+
+    // Skip tutorial/solution/discussion/submissions/comments links pointing under /problems/<slug>/...
+    if (
+        restPath.includes("solutions") ||
+        restPath.includes("solution") ||
+        restPath.includes("discuss") ||
+        restPath.includes("submissions") ||
+        restPath.includes("comments")
+    ) {
+        return undefined;
+    }
+
+    // Parse leading frontend ID from link text, e.g.:
+    // "1456. 定长子串中元音的最大数目", "LCP 68. 美观的花束", "面试题 17.05. 字母与数字", "LCR 016. ...", "xh-10.2. ..."
+    let id: string = "";
+    let title: string = linkText;
+    const idMatch: RegExpMatchArray | null = linkText.match(
+        /^(?:(\d+)|(LCP\s*\d+)|(LCR\s*\d+)|(LCS\s*\d+)|(剑指\s*Offer[^.．、\s]*)|(面试题\s*[\d.]+)|(xh-[\d.]+))[\s.．、:：]+(.+)$/i
+    );
+    if (idMatch) {
+        id = (idMatch[1] || idMatch[2] || idMatch[3] || idMatch[4] || idMatch[5] || idMatch[6] || idMatch[7] || "").trim();
+        title = idMatch[8].trim();
+    } else {
+        const simpleIdMatch: RegExpMatchArray | null = linkText.match(/^(\d+)\s+(.+)$/);
+        if (simpleIdMatch) {
+            id = simpleIdMatch[1].trim();
+            title = simpleIdMatch[2].trim();
+        }
+    }
+
+    // Clean Markdown formatting from trailing text
+    const trailingCleaned: string = trailingRaw
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .replace(/[*_`]/g, "")
+        .replace(/<[^>]+>/g, "")
+        .trim();
+
+    const isPremiumHint: boolean = /会员题|VIP/i.test(trailingCleaned) || /会员题|VIP/i.test(linkText);
+
+    // Extract rating written right after the link, e.g. "1263", "约 1600", "~1700", "≈1850"
+    let parsedRating: number | undefined;
+    let noteText: string = trailingCleaned;
+
+    const ratingMatch: RegExpMatchArray | null = trailingCleaned.match(/^(?:[约~≈]\s*)?(\d{3,4})(?:\b|(?=\s|[（(，,。；;、]|$))/);
+    if (ratingMatch) {
+        const num: number = Number(ratingMatch[1]);
+        if (num >= 800 && num <= 4000) {
+            parsedRating = num;
+            // Remove bare leading rating from note; keep "约 1600" or parenthetical notes if meaningful
+            const hasApprox: boolean = /^[约~≈]/.test(trailingCleaned);
+            const afterRating: string = trailingCleaned.slice(ratingMatch[0].length).trim();
+            if (hasApprox) {
+                noteText = afterRating ? `约 ${num} ${afterRating}` : `约 ${num}`;
+            } else {
+                noteText = afterRating;
+            }
+        }
+    }
+
+    // Clean wrapping punctuation on note text
+    noteText = noteText
+        .replace(/^[\s\-—–·,:：;；]+/, "")
+        .replace(/^[（(]\s*(.*?)\s*[）)]$/, "$1")
+        .trim();
+
+    return {
+        id,
+        slug,
+        title: title || slug,
+        parsedRating,
+        note: noteText || undefined,
+        isPremiumHint: isPremiumHint || undefined,
+    };
+}
+
+function pruneEmptySections(sections: IStudyPlanSection[]): IStudyPlanSection[] {
+    const kept: IStudyPlanSection[] = [];
+    for (const sec of sections) {
+        sec.sections = pruneEmptySections(sec.sections);
+        if (sec.problems.length > 0 || sec.sections.length > 0) {
+            kept.push(sec);
+        }
+    }
+    return kept;
+}
+
+/**
+ * Parses local JSON files into one or more IStudyPlan objects.
+ * Supports:
+ * 1) Native Leetcode++ IStudyPlan / IStudyPlan[] / { plans: IStudyPlan[] }
+ * 2) huxulm/lc-rating studyplan JSON format ({ title, children: [...] })
+ */
+export function parseLocalJsonStudyPlan(raw: any, fallbackTitle: string, baseId: string): IStudyPlan[] {
+    if (!raw) {
+        return [];
+    }
+
+    if (Array.isArray(raw)) {
+        const all: IStudyPlan[] = [];
+        raw.forEach((item: any, idx: number) => {
+            all.push(...parseLocalJsonStudyPlan(item, `${fallbackTitle} ${idx + 1}`, `${baseId}-${idx}`));
+        });
+        return all;
+    }
+
+    if (Array.isArray(raw.plans)) {
+        return parseLocalJsonStudyPlan(raw.plans, fallbackTitle, baseId);
+    }
+
+    // Native IStudyPlan format or generic { title, sections, problems }
+    if (Array.isArray(raw.sections) || Array.isArray(raw.problems)) {
+        let seq: number = 0;
+        const normalizeSection = (s: any): IStudyPlanSection => {
+            seq++;
+            return {
+                id: `${baseId}::s${seq}`,
+                title: String(s.title || s.name || `Section ${seq}`),
+                sections: Array.isArray(s.sections)
+                    ? s.sections.map(normalizeSection)
+                    : Array.isArray(s.children)
+                    ? s.children.filter((c: any) => !c.leaf && (c.children || c.sections || c.problems)).map(normalizeSection)
+                    : [],
+                problems: normalizeProblems(s.problems || []),
+            };
+        };
+
+        const plan: IStudyPlan = {
+            id: baseId,
+            title: String(raw.title || raw.name || fallbackTitle),
+            sourceType: "local-file",
+            sourceUrl: raw.sourceUrl || raw.src,
+            updatedAt: new Date().toISOString(),
+            sections: pruneEmptySections((raw.sections || []).map(normalizeSection)),
+            problems: normalizeProblems(raw.problems || []),
+        };
+        return [plan];
+    }
+
+    // huxulm/lc-rating format: { title, children: [{ title, child: [...] / children: [...], problems/leaf }] }
+    if (Array.isArray(raw.children) || Array.isArray(raw.child)) {
+        let seq: number = 0;
+        const convertChildren = (nodes: any[]): { sections: IStudyPlanSection[]; problems: IStudyPlanProblem[] } => {
+            const sections: IStudyPlanSection[] = [];
+            const problems: IStudyPlanProblem[] = [];
+
+            for (const node of nodes) {
+                if (!node) {
+                    continue;
+                }
+                if (node.slug || node.titleSlug || (node.id !== undefined && !node.children && !node.child && !node.problems)) {
+                    const p: IStudyPlanProblem | undefined = normalizeSingleProblem(node);
+                    if (p) {
+                        problems.push(p);
+                    }
+                    continue;
+                }
+                seq++;
+                const subNodes: any[] = node.children || node.child || [];
+                const sub = convertChildren(subNodes);
+                const directProblems: IStudyPlanProblem[] = normalizeProblems(node.problems || []);
+                sections.push({
+                    id: `${baseId}::s${seq}`,
+                    title: String(node.title || node.name || `Section ${seq}`),
+                    sections: sub.sections,
+                    problems: [...directProblems, ...sub.problems],
+                });
+            }
+
+            return { sections: pruneEmptySections(sections), problems };
+        };
+
+        const converted = convertChildren(raw.children || raw.child || []);
+        return [
+            {
+                id: baseId,
+                title: String(raw.title || raw.name || fallbackTitle),
+                sourceType: "local-file",
+                sourceUrl: raw.src || raw.sourceUrl,
+                updatedAt: new Date().toISOString(),
+                sections: converted.sections,
+                problems: converted.problems,
+            },
+        ];
+    }
+
+    return [];
+}
+
+function normalizeProblems(list: any[]): IStudyPlanProblem[] {
+    const out: IStudyPlanProblem[] = [];
+    for (const item of list) {
+        const p: IStudyPlanProblem | undefined = normalizeSingleProblem(item);
+        if (p) {
+            out.push(p);
+        }
+    }
+    return out;
+}
+
+function normalizeSingleProblem(item: any): IStudyPlanProblem | undefined {
+    if (!item) {
+        return undefined;
+    }
+    if (typeof item === "string" || typeof item === "number") {
+        const str: string = String(item).trim();
+        return { id: str, slug: "", title: str };
+    }
+    const id: string = item.id !== undefined ? String(item.id).trim() : item.questionFrontendId ? String(item.questionFrontendId).trim() : "";
+    const slug: string = String(item.slug || item.titleSlug || "").trim().toLowerCase();
+    const title: string = String(item.title || item.name || slug || id).trim();
+    if (!id && !slug) {
+        return undefined;
+    }
+    const ratingVal: number | undefined =
+        typeof item.parsedRating === "number"
+            ? item.parsedRating
+            : typeof item.rating === "number" && item.rating > 0
+            ? Math.round(item.rating)
+            : typeof item.score === "number" && item.score > 0
+            ? Math.round(item.score)
+            : undefined;
+    return {
+        id,
+        slug,
+        title,
+        parsedRating: ratingVal,
+        note: item.note || item.remark || undefined,
+        isPremiumHint: Boolean(item.isPremiumHint || item.isPremium || item.premium || item.locked) || undefined,
+    };
+}

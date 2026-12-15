@@ -1,0 +1,677 @@
+{
+    "name": "leetcode-plusplus",
+    "displayName": "Leetcode++",
+    "description": "%extension.description%",
+    "version": "1.0.0",
+    "author": "bannana",
+    "publisher": "bannana",
+    "license": "MIT",
+    "icon": "resources/LeetcodePP.png",
+    "galleryBanner": {
+        "color": "#181825",
+        "theme": "dark"
+    },
+    "engines": {
+        "vscode": "^1.57.0"
+    },
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/bannana/leetcode-plusplus"
+    },
+    "homepage": "https://github.com/bannana/leetcode-plusplus#readme",
+    "bugs": {
+        "url": "https://github.com/bannana/leetcode-plusplus/issues"
+    },
+    "categories": [
+        "Other",
+        "Snippets"
+    ],
+    "keywords": [
+        "leetcode",
+        "leetcode++",
+        "algorithm",
+        "interview",
+        "rating",
+        "study plan",
+        "0x3f"
+    ],
+    "activationEvents": [
+        "onCommand:leetcodepp.toggleLeetCodeCn",
+        "onCommand:leetcodepp.signin",
+        "onCommand:leetcodepp.signout",
+        "onCommand:leetcodepp.manageSessions",
+        "onCommand:leetcodepp.refreshExplorer",
+        "onCommand:leetcodepp.pickOne",
+        "onCommand:leetcodepp.showProblem",
+        "onCommand:leetcodepp.previewProblem",
+        "onCommand:leetcodepp.searchProblem",
+        "onCommand:leetcodepp.showSolution",
+        "onCommand:leetcodepp.testSolution",
+        "onCommand:leetcodepp.submitSolution",
+        "onCommand:leetcodepp.switchDefaultLanguage",
+        "onCommand:leetcodepp.problems.sort",
+        "onCommand:leetcodepp.openFilterSettings",
+        "onCommand:leetcodepp.refreshStudyPlansAndRatings",
+        "onCommand:leetcodepp.addDiscussStudyPlan",
+        "onCommand:leetcodepp.importLocalStudyPlan",
+        "onCommand:leetcodepp.exportStudyPlanCache",
+        "onView:leetCodePPExplorer"
+    ],
+    "main": "./out/src/extension",
+    "contributes": {
+        "commands": [
+            {
+                "command": "leetcodepp.deleteCache",
+                "title": "%command.deleteCache.title%",
+                "category": "Leetcode++"
+            },
+            {
+                "command": "leetcodepp.toggleLeetCodeCn",
+                "title": "%command.toggleLeetCodeCn.title%",
+                "category": "Leetcode++",
+                "icon": "$(globe)"
+            },
+            {
+                "command": "leetcodepp.signin",
+                "title": "%command.signin.title%",
+                "category": "Leetcode++",
+                "icon": "$(sign-in)"
+            },
+            {
+                "command": "leetcodepp.signout",
+                "title": "%command.signout.title%",
+                "category": "Leetcode++"
+            },
+            {
+                "command": "leetcodepp.manageSessions",
+                "title": "%command.manageSessions.title%",
+                "category": "Leetcode++"
+            },
+            {
+                "command": "leetcodepp.refreshExplorer",
+                "title": "%command.refreshExplorer.title%",
+                "category": "Leetcode++",
+                "icon": "$(refresh)"
+            },
+            {
+                "command": "leetcodepp.pickOne",
+                "title": "%command.pickOne.title%",
+                "category": "Leetcode++"
+            },
+            {
+                "command": "leetcodepp.showProblem",
+                "title": "%command.showProblem.title%",
+                "category": "Leetcode++",
+                "icon": "$(code)"
+            },
+            {
+                "command": "leetcodepp.previewProblem",
+                "title": "%command.previewProblem.title%",
+                "category": "Leetcode++"
+            },
+            {
+                "command": "leetcodepp.searchProblem",
+                "title": "%command.searchProblem.title%",
+                "category": "Leetcode++",
+                "icon": "$(search)"
+            },
+            {
+                "command": "leetcodepp.showSolution",
+                "title": "%command.showSolution.title%",
+                "category": "Leetcode++"
+            },
+            {
+                "command": "leetcodepp.testSolution",
+                "title": "%command.testSolution.title%",
+                "category": "Leetcode++"
+            },
+            {
+                "command": "leetcodepp.submitSolution",
+                "title": "%command.submitSolution.title%",
+                "category": "Leetcode++"
+            },
+            {
+                "command": "leetcodepp.addFavorite",
+                "title": "%command.addFavorite.title%",
+                "category": "Leetcode++",
+                "icon": {
+                    "light": "resources/light/like.png",
+                    "dark": "resources/dark/like.png"
+                }
+            },
+            {
+                "command": "leetcodepp.removeFavorite",
+                "title": "%command.removeFavorite.title%",
+                "category": "Leetcode++",
+                "icon": {
+                    "light": "resources/light/dislike.png",
+                    "dark": "resources/dark/dislike.png"
+                }
+            },
+            {
+                "command": "leetcodepp.switchDefaultLanguage",
+                "title": "%command.switchDefaultLanguage.title%",
+                "category": "Leetcode++"
+            },
+            {
+                "command": "leetcodepp.problems.sort",
+                "title": "%command.problems.sort.title%",
+                "category": "Leetcode++",
+                "icon": "$(sort-precedence)"
+            },
+            {
+                "command": "leetcodepp.openFilterSettings",
+                "title": "%command.openFilterSettings.title%",
+                "category": "Leetcode++",
+                "icon": "$(filter)"
+            },
+            {
+                "command": "leetcodepp.refreshStudyPlansAndRatings",
+                "title": "%command.refreshStudyPlansAndRatings.title%",
+                "category": "Leetcode++",
+                "icon": "$(cloud-download)"
+            },
+            {
+                "command": "leetcodepp.addDiscussStudyPlan",
+                "title": "%command.addDiscussStudyPlan.title%",
+                "category": "Leetcode++",
+                "icon": "$(link)"
+            },
+            {
+                "command": "leetcodepp.importLocalStudyPlan",
+                "title": "%command.importLocalStudyPlan.title%",
+                "category": "Leetcode++",
+                "icon": "$(folder-opened)"
+            },
+            {
+                "command": "leetcodepp.exportStudyPlanCache",
+                "title": "%command.exportStudyPlanCache.title%",
+                "category": "Leetcode++",
+                "icon": "$(export)"
+            },
+            {
+                "command": "leetcodepp.exportStudyPlan",
+                "title": "%command.exportStudyPlan.title%",
+                "category": "Leetcode++",
+                "icon": "$(export)"
+            },
+            {
+                "command": "leetcodepp.refreshCustomStudyPlan",
+                "title": "%command.refreshCustomStudyPlan.title%",
+                "category": "Leetcode++",
+                "icon": "$(refresh)"
+            },
+            {
+                "command": "leetcodepp.removeCustomStudyPlan",
+                "title": "%command.removeCustomStudyPlan.title%",
+                "category": "Leetcode++",
+                "icon": "$(trash)"
+            }
+        ],
+        "viewsContainers": {
+            "activitybar": [
+                {
+                    "id": "leetcodepp",
+                    "title": "Leetcode++",
+                    "icon": "resources/LeetcodePP.svg"
+                }
+            ]
+        },
+        "views": {
+            "leetcodepp": [
+                {
+                    "id": "leetCodePPExplorer",
+                    "name": "%view.problems.name%"
+                }
+            ]
+        },
+        "menus": {
+            "view/title": [
+                {
+                    "command": "leetcodepp.toggleLeetCodeCn",
+                    "when": "view == leetCodePPExplorer",
+                    "group": "navigation@0"
+                },
+                {
+                    "command": "leetcodepp.signin",
+                    "when": "view == leetCodePPExplorer",
+                    "group": "navigation@1"
+                },
+                {
+                    "command": "leetcodepp.searchProblem",
+                    "when": "view == leetCodePPExplorer",
+                    "group": "navigation@2"
+                },
+                {
+                    "command": "leetcodepp.openFilterSettings",
+                    "when": "view == leetCodePPExplorer",
+                    "group": "navigation@3"
+                },
+                {
+                    "command": "leetcodepp.refreshExplorer",
+                    "when": "view == leetCodePPExplorer",
+                    "group": "navigation@4"
+                },
+                {
+                    "command": "leetcodepp.refreshStudyPlansAndRatings",
+                    "when": "view == leetCodePPExplorer",
+                    "group": "overflow@1"
+                },
+                {
+                    "command": "leetcodepp.addDiscussStudyPlan",
+                    "when": "view == leetCodePPExplorer",
+                    "group": "overflow@2"
+                },
+                {
+                    "command": "leetcodepp.importLocalStudyPlan",
+                    "when": "view == leetCodePPExplorer",
+                    "group": "overflow@3"
+                },
+                {
+                    "command": "leetcodepp.exportStudyPlanCache",
+                    "when": "view == leetCodePPExplorer",
+                    "group": "overflow@4"
+                },
+                {
+                    "command": "leetcodepp.pickOne",
+                    "when": "view == leetCodePPExplorer",
+                    "group": "overflow@5"
+                },
+                {
+                    "command": "leetcodepp.problems.sort",
+                    "when": "view == leetCodePPExplorer",
+                    "group": "overflow@6"
+                },
+                {
+                    "command": "leetcodepp.signout",
+                    "when": "view == leetCodePPExplorer",
+                    "group": "overflow@7"
+                }
+            ],
+            "view/item/context": [
+                {
+                    "command": "leetcodepp.previewProblem",
+                    "when": "view == leetCodePPExplorer && viewItem =~ /^problem/",
+                    "group": "leetcodepp@1"
+                },
+                {
+                    "command": "leetcodepp.showProblem",
+                    "when": "view == leetCodePPExplorer && viewItem =~ /^problem/",
+                    "group": "leetcodepp@2"
+                },
+                {
+                    "command": "leetcodepp.showSolution",
+                    "when": "view == leetCodePPExplorer && viewItem =~ /^problem/",
+                    "group": "leetcodepp@3"
+                },
+                {
+                    "command": "leetcodepp.addFavorite",
+                    "when": "view == leetCodePPExplorer && viewItem == problem",
+                    "group": "inline"
+                },
+                {
+                    "command": "leetcodepp.removeFavorite",
+                    "when": "view == leetCodePPExplorer && viewItem == problem-favorite",
+                    "group": "inline"
+                },
+                {
+                    "command": "leetcodepp.refreshCustomStudyPlan",
+                    "when": "view == leetCodePPExplorer && viewItem == studyplan-custom-url",
+                    "group": "leetcodepp@1"
+                },
+                {
+                    "command": "leetcodepp.removeCustomStudyPlan",
+                    "when": "view == leetCodePPExplorer && viewItem =~ /^studyplan-custom-(url|local)$/",
+                    "group": "leetcodepp@2"
+                }
+            ],
+            "commandPalette": [
+                {
+                    "command": "leetcodepp.showProblem",
+                    "when": "never"
+                },
+                {
+                    "command": "leetcodepp.previewProblem",
+                    "when": "never"
+                },
+                {
+                    "command": "leetcodepp.addFavorite",
+                    "when": "never"
+                },
+                {
+                    "command": "leetcodepp.removeFavorite",
+                    "when": "never"
+                },
+                {
+                    "command": "leetcodepp.refreshCustomStudyPlan",
+                    "when": "never"
+                },
+                {
+                    "command": "leetcodepp.removeCustomStudyPlan",
+                    "when": "never"
+                },
+                {
+                    "command": "leetcodepp.exportStudyPlan",
+                    "when": "never"
+                }
+            ],
+            "explorer/context": [
+                {
+                    "command": "leetcodepp.testSolution",
+                    "when": "explorerResourceIsFolder == false",
+                    "group": "leetcodepp@1"
+                },
+                {
+                    "command": "leetcodepp.submitSolution",
+                    "when": "explorerResourceIsFolder == false",
+                    "group": "leetcodepp@2"
+                }
+            ],
+            "editor/context": [
+                {
+                    "submenu": "leetcodepp.editorAction"
+                }
+            ],
+            "leetcodepp.editorAction": [
+                {
+                    "command": "leetcodepp.testSolution",
+                    "group": "leetcodepp@1"
+                },
+                {
+                    "command": "leetcodepp.submitSolution",
+                    "group": "leetcodepp@2"
+                },
+                {
+                    "command": "leetcodepp.showSolution",
+                    "group": "leetcodepp@3"
+                },
+                {
+                    "command": "leetcodepp.previewProblem",
+                    "group": "leetcodepp@4"
+                }
+            ]
+        },
+        "submenus": [
+            {
+                "id": "leetcodepp.editorAction",
+                "label": "Leetcode++"
+            }
+        ],
+        "configuration": [
+            {
+                "title": "Leetcode++",
+                "properties": {
+                    "leetcodepp.showPremiumProblems": {
+                        "type": "boolean",
+                        "default": true,
+                        "scope": "application",
+                        "description": "%config.showPremiumProblems.description%"
+                    },
+                    "leetcodepp.hideSolved": {
+                        "type": "boolean",
+                        "default": false,
+                        "scope": "application",
+                        "description": "%config.hideSolved.description%"
+                    },
+                    "leetcodepp.ratingRange": {
+                        "type": "string",
+                        "default": "",
+                        "scope": "application",
+                        "description": "%config.ratingRange.description%"
+                    },
+                    "leetcodepp.showRating": {
+                        "type": "boolean",
+                        "default": true,
+                        "scope": "application",
+                        "description": "%config.showRating.description%"
+                    },
+                    "leetcodepp.defaultLanguage": {
+                        "type": "string",
+                        "enum": [
+                            "bash",
+                            "c",
+                            "cpp",
+                            "csharp",
+                            "golang",
+                            "java",
+                            "javascript",
+                            "kotlin",
+                            "mysql",
+                            "php",
+                            "python",
+                            "python3",
+                            "ruby",
+                            "rust",
+                            "scala",
+                            "swift",
+                            "typescript"
+                        ],
+                        "scope": "application",
+                        "description": "%config.defaultLanguage.description%"
+                    },
+                    "leetcodepp.showDescription": {
+                        "type": "string",
+                        "default": "In Webview",
+                        "enum": [
+                            "In Webview",
+                            "In File Comment",
+                            "Both",
+                            "None"
+                        ],
+                        "enumDescriptions": [
+                            "Show the problem description in a new webview window",
+                            "Show the problem description in the file's comment"
+                        ],
+                        "scope": "application",
+                        "description": "%config.showDescription.description%"
+                    },
+                    "leetcodepp.showCommentDescription": {
+                        "type": "boolean",
+                        "default": false,
+                        "scope": "application",
+                        "description": "[Deprecated] Include problem description in comments.",
+                        "deprecationMessage": "Please use 'leetcodepp.showDescription' instead"
+                    },
+                    "leetcodepp.hint.setDefaultLanguage": {
+                        "type": "boolean",
+                        "default": true,
+                        "scope": "application",
+                        "description": "Show a hint to set the default language."
+                    },
+                    "leetcodepp.hint.configWebviewMarkdown": {
+                        "type": "boolean",
+                        "default": true,
+                        "scope": "application",
+                        "description": "Show a hint to change webview appearance through markdown config."
+                    },
+                    "leetcodepp.hint.commentDescription": {
+                        "type": "boolean",
+                        "default": true,
+                        "scope": "application",
+                        "description": "Show a hint to enable comment description in solution code file."
+                    },
+                    "leetcodepp.hint.commandShortcut": {
+                        "type": "boolean",
+                        "default": true,
+                        "scope": "application",
+                        "description": "Show a hint to configure commands key binding."
+                    },
+                    "leetcodepp.useWsl": {
+                        "type": "boolean",
+                        "default": false,
+                        "scope": "application",
+                        "description": "%config.useWsl.description%"
+                    },
+                    "leetcodepp.endpoint": {
+                        "type": "string",
+                        "default": "leetcode-cn",
+                        "scope": "application",
+                        "enum": [
+                            "leetcode",
+                            "leetcode-cn"
+                        ],
+                        "description": "%config.endpoint.description%"
+                    },
+                    "leetcodepp.useEndpointTranslation": {
+                        "type": "boolean",
+                        "default": true,
+                        "scope": "application",
+                        "description": "%config.useEndpointTranslation.description%"
+                    },
+                    "leetcodepp.workspaceFolder": {
+                        "type": "string",
+                        "scope": "application",
+                        "description": "%config.workspaceFolder.description%",
+                        "default": ""
+                    },
+                    "leetcodepp.filePath": {
+                        "type": "object",
+                        "scope": "application",
+                        "description": "%config.filePath.description%",
+                        "properties": {
+                            "default": {
+                                "type": "object",
+                                "properties": {
+                                    "folder": {
+                                        "type": "string",
+                                        "examples": [
+                                            "src",
+                                            "${studyPlan}",
+                                            "${difficulty}",
+                                            "${tag}"
+                                        ]
+                                    },
+                                    "filename": {
+                                        "type": "string",
+                                        "examples": [
+                                            "${camelCaseName}.${ext}",
+                                            "${PascalCaseName}.${ext}",
+                                            "${id}-${kebab-case-name}.${ext}",
+                                            "${id}_${snake_case_name}.${ext}"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "folder",
+                                    "filename"
+                                ]
+                            }
+                        },
+                        "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                                "folder": {
+                                    "type": "string"
+                                },
+                                "filename": {
+                                    "type": "string"
+                                }
+                            },
+                            "minProperties": 1
+                        },
+                        "default": {
+                            "default": {
+                                "folder": "",
+                                "filename": "${id}.${kebab-case-name}.${ext}"
+                            }
+                        }
+                    },
+                    "leetcodepp.enableStatusBar": {
+                        "type": "boolean",
+                        "default": true,
+                        "scope": "application",
+                        "description": "%config.enableStatusBar.description%"
+                    },
+                    "leetcodepp.editor.shortcuts": {
+                        "type": "array",
+                        "default": [
+                            "submit",
+                            "test",
+                            "solution"
+                        ],
+                        "scope": "application",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "submit",
+                                "test",
+                                "star",
+                                "solution",
+                                "description"
+                            ],
+                            "enumDescriptions": [
+                                "Submit your answer to LeetCode.",
+                                "Test your answer with customized test cases.",
+                                "Star or unstar the current problem.",
+                                "Show official / top-voted solution for the current problem.",
+                                "Show the problem description page."
+                            ]
+                        },
+                        "description": "%config.editor.shortcuts.description%"
+                    },
+                    "leetcodepp.enableSideMode": {
+                        "type": "boolean",
+                        "default": true,
+                        "scope": "application",
+                        "description": "%config.enableSideMode.description%"
+                    },
+                    "leetcodepp.nodePath": {
+                        "type": "string",
+                        "default": "node",
+                        "scope": "application",
+                        "description": "%config.nodePath.description%"
+                    },
+                    "leetcodepp.colorizeProblems": {
+                        "type": "boolean",
+                        "default": true,
+                        "scope": "application",
+                        "description": "%config.colorizeProblems.description%"
+                    },
+                    "leetcodepp.problems.sortStrategy": {
+                        "type": "string",
+                        "default": "None",
+                        "scope": "application",
+                        "enum": [
+                            "None",
+                            "Acceptance Rate (Ascending)",
+                            "Acceptance Rate (Descending)"
+                        ],
+                        "description": "%config.problems.sortStrategy.description%"
+                    }
+                }
+            }
+        ]
+    },
+    "scripts": {
+        "vscode:prepublish": "npm run compile",
+        "compile": "tsc -p ./",
+        "watch": "tsc -watch -p ./",
+        "lint": "tslint --project tsconfig.json -e src/*.d.ts -t verbose",
+        "update-snapshot": "node scripts/fetch-0x3f-snapshot.js",
+        "build": "npx @vscode/vsce package",
+        "vs-publish": "npx @vscode/vsce publish"
+    },
+    "devDependencies": {
+        "@types/fs-extra": "^9.0.11",
+        "@types/katex": "^0.16.8",
+        "@types/lodash": "^4.14.170",
+        "@types/markdown-it": "0.0.7",
+        "@types/mocha": "^2.2.42",
+        "@types/node": "^14.14.33",
+        "@types/require-from-string": "^1.2.0",
+        "@types/vscode": "1.57.0",
+        "tslint": "^5.20.1",
+        "typescript": "^4.3.2"
+    },
+    "dependencies": {
+        "axios": "^1.6.8",
+        "fs-extra": "^10.0.0",
+        "highlight.js": "^10.7.2",
+        "katex": "^0.19.1",
+        "lodash": "^4.17.21",
+        "markdown-it": "^8.4.2",
+        "require-from-string": "^2.0.2",
+        "unescape-js": "^1.1.4",
+        "vsc-leetcode-cli": "2.8.1"
+    }
+}
