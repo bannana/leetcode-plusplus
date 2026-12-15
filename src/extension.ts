@@ -30,6 +30,7 @@ import { leetCodeStatusBarController } from "./statusbar/leetCodeStatusBarContro
 import { DialogType, promptForOpenOutputChannel } from "./utils/uiUtils";
 import { leetCodePreviewProvider } from "./webview/leetCodePreviewProvider";
 import { leetCodeSolutionProvider } from "./webview/leetCodeSolutionProvider";
+import { leetCodeStudyPlanIntroProvider } from "./webview/leetCodeStudyPlanIntroProvider";
 import { leetCodeSubmissionProvider } from "./webview/leetCodeSubmissionProvider";
 import { markdownEngine } from "./webview/markdownEngine";
 
@@ -74,6 +75,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
             leetCodePreviewProvider,
             leetCodeSubmissionProvider,
             leetCodeSolutionProvider,
+            leetCodeStudyPlanIntroProvider,
             markdownEngine,
             codeLensController,
             explorerNodeManager,
@@ -128,6 +130,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
             ),
             vscode.commands.registerCommand("leetcodepp.removeCustomStudyPlan", (node?: LeetCodeNode) =>
                 studyPlanCmd.removeCustomStudyPlan(node)
+            ),
+            vscode.commands.registerCommand("leetcodepp.showStudyPlanIntro", (payload?: any) =>
+                studyPlanCmd.showStudyPlanIntro(payload)
             ),
             vscode.window.registerUriHandler({ handleUri: leetCodeManager.handleUriSignIn })
         );

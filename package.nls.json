@@ -27,6 +27,7 @@
     "command.exportStudyPlan.title": "Export Study Plan (JSON/Markdown)",
     "command.refreshCustomStudyPlan.title": "Refresh Study Plan",
     "command.removeCustomStudyPlan.title": "Delete Study Plan",
+    "command.showStudyPlanIntro.title": "View Study Plan Notes",
     "config.showPremiumProblems.description": "Show premium problems with VIP/lock badge; hide all premium problems when disabled.",
     "config.hideSolved.description": "Hide solved (AC) problems.",
     "config.ratingRange.description": "Filter problems by contest rating range, e.g. 1400-1800. Leave empty to show all.",

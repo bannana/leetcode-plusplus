@@ -1,7 +1,7 @@
 // Copyright (c) jdneo. All rights reserved.
 // Licensed under the MIT license.
 
-import { Command, Uri } from "vscode";
+import { Command, ThemeIcon, Uri } from "vscode";
 import { IProblem, ProblemState } from "../shared";
 
 export interface ILeetCodeNodeMeta {
@@ -11,6 +11,8 @@ export interface ILeetCodeNodeMeta {
     sectionPath?: string;
     note?: string;
     customCommand?: Command;
+    customIcon?: ThemeIcon;
+    customTooltip?: string;
 }
 
 export class LeetCodeNode {
@@ -99,6 +101,14 @@ export class LeetCodeNode {
 
     public get customCommand(): Command | undefined {
         return this.meta.customCommand;
+    }
+
+    public get customIcon(): ThemeIcon | undefined {
+        return this.meta.customIcon;
+    }
+
+    public get customTooltip(): string | undefined {
+        return this.meta.customTooltip;
     }
 
     public get previewCommand(): Command {

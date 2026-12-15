@@ -27,6 +27,7 @@
     "command.exportStudyPlan.title": "导出此题单 (JSON/Markdown)",
     "command.refreshCustomStudyPlan.title": "刷新此题单",
     "command.removeCustomStudyPlan.title": "删除此题单",
+    "command.showStudyPlanIntro.title": "查看题单讲解",
     "config.showPremiumProblems.description": "显示会员题并附带会员标记；关闭后隐藏所有会员题。",
     "config.hideSolved.description": "隐藏已通过 (AC) 的题目。",
     "config.ratingRange.description": "按周赛难度分 (Rating) 区间筛选，例如 1400-1800；留空表示显示全部。",

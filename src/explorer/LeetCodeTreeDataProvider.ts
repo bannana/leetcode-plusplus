@@ -54,6 +54,8 @@ export class LeetCodeTreeDataProvider implements vscode.TreeDataProvider<LeetCod
             return {
                 id: element.treeId || element.id,
                 label: element.name,
+                tooltip: element.customTooltip || element.name,
+                iconPath: element.customIcon,
                 collapsibleState: vscode.TreeItemCollapsibleState.None,
                 command: element.customCommand,
                 contextValue: element.customContextValue || "studyplan-action",

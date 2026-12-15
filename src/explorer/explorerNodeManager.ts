@@ -2,7 +2,7 @@
 // Licensed under the MIT license.
 
 import * as _ from "lodash";
-import { Disposable, env } from "vscode";
+import { Disposable, env, ThemeIcon } from "vscode";
 import * as list from "../commands/list";
 import { getSortingStrategy } from "../commands/plugin";
 import { IProblemMeta, problemMetaService } from "../services/problemMetaService";
@@ -25,7 +25,7 @@ class ExplorerNodeManager implements Disposable {
     private companySet: Set<string> = new Set<string>();
     private tagSet: Set<string> = new Set<string>();
     // Lookup for study plan sections by unique section id
-    private studyPlanSectionMap: Map<string, { section: IStudyPlanSection; planTitle: string }> = new Map();
+    private studyPlanSectionMap: Map<string, { section: IStudyPlanSection; planTitle: string; sourceUrl?: string }> = new Map();
 
     public async refreshCache(): Promise<void> {
         this.dispose();
@@ -327,7 +327,12 @@ class ExplorerNodeManager implements Disposable {
             if (!plan) {
                 return [];
             }
-            return this.buildStudyPlanChildren(plan.sections, plan.problems, plan.id, plan.title);
+            return this.buildStudyPlanChildren(plan.sections, plan.problems, plan.id, plan.title, {
+                introMarkdown: plan.introMarkdown,
+                introTitle: plan.title,
+                isPlanRoot: true,
+                sourceUrl: plan.sourceUrl,
+            });
         }
 
         // Study plan nested section node
@@ -337,7 +342,12 @@ class ExplorerNodeManager implements Disposable {
             if (!entry) {
                 return [];
             }
-            return this.buildStudyPlanChildren(entry.section.sections, entry.section.problems, secId, entry.planTitle);
+            return this.buildStudyPlanChildren(entry.section.sections, entry.section.problems, secId, entry.planTitle, {
+                introMarkdown: entry.section.introMarkdown,
+                introTitle: entry.section.title,
+                isPlanRoot: false,
+                sourceUrl: entry.sourceUrl,
+            });
         }
 
         // Original official categories: {Category.SubName}
@@ -379,9 +389,48 @@ class ExplorerNodeManager implements Disposable {
         sections: IStudyPlanSection[],
         problems: IStudyPlanProblem[],
         parentKey: string,
-        planTitle?: string
+        planTitle?: string,
+        intro?: {
+            introMarkdown?: string;
+            introTitle: string;
+            isPlanRoot: boolean;
+            sourceUrl?: string;
+        }
     ): LeetCodeNode[] {
         const result: LeetCodeNode[] = [];
+
+        // Place section/plan tutorial intro at index 0 when present
+        if (intro?.introMarkdown && intro.introMarkdown.trim().length > 0) {
+            const label: string = intro.isPlanRoot ? "专题导读" : "本节讲解";
+            result.push(
+                new LeetCodeNode(
+                    Object.assign({}, defaultProblem, {
+                        id: `sp-intro::${parentKey}`,
+                        name: label,
+                    }),
+                    false,
+                    {
+                        treeId: `sp-intro::${parentKey}`,
+                        contextValue: "studyplan-intro",
+                        customIcon: new ThemeIcon("book"),
+                        customTooltip: `${label}：${intro.introTitle}（点击阅读图文讲解与模板）`,
+                        customCommand: {
+                            title: label,
+                            command: "leetcodepp.showStudyPlanIntro",
+                            arguments: [
+                                {
+                                    title: intro.introTitle,
+                                    planTitle: planTitle || intro.introTitle,
+                                    markdown: intro.introMarkdown,
+                                    sourceUrl: intro.sourceUrl,
+                                    isPlanRoot: intro.isPlanRoot,
+                                },
+                            ],
+                        },
+                    }
+                )
+            );
+        }
 
         // Keep exact webpage order: problems directly under this section first, then subsections
         problems.forEach((spProb: IStudyPlanProblem, idx: number) => {
@@ -395,7 +444,7 @@ class ExplorerNodeManager implements Disposable {
             if (!this.sectionHasVisibleProblems(sec)) {
                 continue;
             }
-            this.studyPlanSectionMap.set(sec.id, { section: sec, planTitle: planTitle || "" });
+            this.studyPlanSectionMap.set(sec.id, { section: sec, planTitle: planTitle || "", sourceUrl: intro?.sourceUrl });
             result.push(
                 new LeetCodeNode(
                     Object.assign({}, defaultProblem, {

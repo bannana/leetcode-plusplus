@@ -12,6 +12,7 @@ import {
     parseDiscussMarkdown,
     parseIndexPostFor0x3FLinks,
     parseLocalJsonStudyPlan,
+    STUDY_PLAN_SCHEMA_VERSION,
 } from "./studyPlanParser";
 
 export const OX3F_INDEX_URL: string =
@@ -206,6 +207,9 @@ class StudyPlanService {
         if (plan.sourceUrl) {
             lines.push(`> Source: ${plan.sourceUrl}`, "");
         }
+        if (plan.introMarkdown) {
+            lines.push(plan.introMarkdown, "");
+        }
 
         const formatProblem = (p: { id: string; slug: string; title: string; parsedRating?: number; note?: string; isPremiumHint?: boolean }): string => {
             const label: string = p.id ? `${p.id}. ${p.title}` : p.title;
@@ -234,6 +238,9 @@ class StudyPlanService {
             const hashes: string = "#".repeat(Math.min(6, depth));
             for (const sec of sections || []) {
                 lines.push(`${hashes} ${sec.title}`, "");
+                if (sec.introMarkdown) {
+                    lines.push(sec.introMarkdown, "");
+                }
                 for (const p of sec.problems || []) {
                     lines.push(formatProblem(p));
                 }
@@ -328,10 +335,15 @@ class StudyPlanService {
         if (cachePath && (await fse.pathExists(cachePath))) {
             try {
                 const cached: IStudyPlan[] = await fse.readJson(cachePath);
-                if (Array.isArray(cached) && cached.length > 0) {
+                const hasLatestSchema: boolean =
+                    Array.isArray(cached) &&
+                    cached.length > 0 &&
+                    cached.every((p: IStudyPlan) => (p.schemaVersion || 0) >= STUDY_PLAN_SCHEMA_VERSION);
+                if (hasLatestSchema) {
                     this.ox3fPlans = cached;
                     return;
                 }
+                leetCodeChannel.appendLine("[StudyPlan] Upgrading legacy 0x3f cache to schema v2 (with section intros).");
             } catch (err: any) {
                 leetCodeChannel.appendLine(`[StudyPlan] Failed to read 0x3f cache: ${err?.message || err}`);
             }

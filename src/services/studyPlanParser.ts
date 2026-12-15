@@ -1,6 +1,8 @@
 // Copyright (c) Leetcode++ Contributors.
 // Licensed under the MIT license.
 
+export const STUDY_PLAN_SCHEMA_VERSION: number = 2;
+
 export interface IStudyPlanProblem {
     id: string;
     slug: string;
@@ -13,6 +15,7 @@ export interface IStudyPlanProblem {
 export interface IStudyPlanSection {
     id: string;
     title: string;
+    introMarkdown?: string;
     sections: IStudyPlanSection[];
     problems: IStudyPlanProblem[];
 }
@@ -20,9 +23,11 @@ export interface IStudyPlanSection {
 export interface IStudyPlan {
     id: string;
     title: string;
+    schemaVersion?: number;
     sourceType: "builtin-0x3f" | "discuss-url" | "local-file";
     sourceUrl?: string;
     updatedAt?: string;
+    introMarkdown?: string;
     sections: IStudyPlanSection[];
     problems: IStudyPlanProblem[];
 }
@@ -137,6 +142,7 @@ export function parseDiscussMarkdown(
     const plan: IStudyPlan = {
         id: meta.id,
         title: cleanHeadingTitle(meta.title),
+        schemaVersion: STUDY_PLAN_SCHEMA_VERSION,
         sourceType: meta.sourceType,
         sourceUrl: meta.sourceUrl,
         updatedAt: new Date().toISOString(),
@@ -146,16 +152,38 @@ export function parseDiscussMarkdown(
 
     const lines: string[] = markdown.split(/\r?\n/);
     const stack: Array<{ level: number; section: IStudyPlanSection }> = [];
+    const introBufferMap: Map<object, string[]> = new Map();
+    const seenProblemSet: Set<object> = new Set();
     let sectionSeq: number = 0;
     let inCodeFence: boolean = false;
+
+    const getBuffer = (target: object): string[] => {
+        let buf = introBufferMap.get(target);
+        if (!buf) {
+            buf = [];
+            introBufferMap.set(target, buf);
+        }
+        return buf;
+    };
+
+    const currentTarget = (): object => (stack.length > 0 ? stack[stack.length - 1].section : plan);
 
     for (const rawLine of lines) {
         const line: string = rawLine.trim();
         if (line.startsWith("```")) {
             inCodeFence = !inCodeFence;
+            getBuffer(currentTarget()).push(rawLine);
             continue;
         }
-        if (inCodeFence || !line) {
+        if (inCodeFence) {
+            getBuffer(currentTarget()).push(rawLine);
+            continue;
+        }
+        if (!line) {
+            const buf = getBuffer(currentTarget());
+            if (buf.length > 0 && buf[buf.length - 1] !== "") {
+                buf.push("");
+            }
             continue;
         }
 
@@ -188,17 +216,101 @@ export function parseDiscussMarkdown(
 
         const problem: IStudyPlanProblem | undefined = parseProblemLine(line);
         if (problem) {
+            const target = currentTarget();
+            seenProblemSet.add(target);
             if (stack.length > 0) {
                 stack[stack.length - 1].section.problems.push(problem);
             } else {
                 plan.problems.push(problem);
             }
+            continue;
         }
+
+        // Collect non-problem prose / images / math / template links into current section or plan intro
+        const target = currentTarget();
+        if (isBareDividerLabel(line) && seenProblemSet.has(target)) {
+            continue;
+        }
+        getBuffer(target).push(rawLine);
     }
+
+    // Finalize cleaned introMarkdown on plan & all sections
+    const planIntro: string | undefined = finalizeIntroMarkdown(introBufferMap.get(plan));
+    if (planIntro) {
+        plan.introMarkdown = planIntro;
+    }
+    const attachIntros = (sections: IStudyPlanSection[]): void => {
+        for (const sec of sections) {
+            const intro: string | undefined = finalizeIntroMarkdown(introBufferMap.get(sec));
+            if (intro) {
+                sec.introMarkdown = intro;
+            }
+            attachIntros(sec.sections);
+        }
+    };
+    attachIntros(plan.sections);
 
     // Prune empty sections (e.g., intro/outro headings with no problems)
     plan.sections = pruneEmptySections(plan.sections);
     return plan;
+}
+
+function isBareDividerLabel(trimmedLine: string): boolean {
+    if (/^[-*_]{3,}$/.test(trimmedLine)) {
+        return true;
+    }
+    // Skip links / images / math / code
+    if (trimmedLine.includes("](") || trimmedLine.includes("![") || trimmedLine.includes("$") || trimmedLine.includes("`")) {
+        return false;
+    }
+    const stripped: string = trimmedLine
+        .replace(/^[-*+>\s•·]+/, "")
+        .replace(/[*_~]/g, "")
+        .trim();
+    // Short mid-list group dividers like "**思维扩展**：" / "**选做**：" / "思考题："
+    return stripped.length > 0 && stripped.length <= 12 && /[:：]$/.test(stripped);
+}
+
+function finalizeIntroMarkdown(lines?: string[]): string | undefined {
+    if (!lines || lines.length === 0) {
+        return undefined;
+    }
+    let start: number = 0;
+    let end: number = lines.length - 1;
+    const isTrimEdge = (l: string): boolean => {
+        const t = l.trim();
+        return !t || /^[-*_]{3,}$/.test(t);
+    };
+    while (start <= end && isTrimEdge(lines[start])) {
+        start++;
+    }
+    while (end >= start && isTrimEdge(lines[end])) {
+        end--;
+    }
+    if (start > end) {
+        return undefined;
+    }
+
+    const body: string = lines
+        .slice(start, end + 1)
+        .join("\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+
+    if (!body) {
+        return undefined;
+    }
+
+    // Keep if it contains an image, code fence, link, math, or meaningful prose (>= 10 visible chars)
+    const hasRichContent: boolean =
+        body.includes("![") || body.includes("```") || body.includes("](") || body.includes("$");
+    const plainLen: number = body
+        .replace(/[#>*_`~\-—–:：\s]/g, "")
+        .length;
+    if (!hasRichContent && plainLen < 10) {
+        return undefined;
+    }
+    return body;
 }
 
 function cleanHeadingTitle(raw: string): string {
@@ -337,6 +449,7 @@ export function parseLocalJsonStudyPlan(raw: any, fallbackTitle: string, baseId:
             return {
                 id: `${baseId}::s${seq}`,
                 title: String(s.title || s.name || `Section ${seq}`),
+                introMarkdown: typeof s.introMarkdown === "string" ? s.introMarkdown : undefined,
                 sections: Array.isArray(s.sections)
                     ? s.sections.map(normalizeSection)
                     : Array.isArray(s.children)
@@ -349,9 +462,11 @@ export function parseLocalJsonStudyPlan(raw: any, fallbackTitle: string, baseId:
         const plan: IStudyPlan = {
             id: baseId,
             title: String(raw.title || raw.name || fallbackTitle),
+            schemaVersion: STUDY_PLAN_SCHEMA_VERSION,
             sourceType: "local-file",
             sourceUrl: raw.sourceUrl || raw.src,
             updatedAt: new Date().toISOString(),
+            introMarkdown: typeof raw.introMarkdown === "string" ? raw.introMarkdown : undefined,
             sections: pruneEmptySections((raw.sections || []).map(normalizeSection)),
             problems: normalizeProblems(raw.problems || []),
         };

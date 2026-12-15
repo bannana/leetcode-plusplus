@@ -48,6 +48,7 @@ Module._load = function (req, parent, isMain) {
                 dispose() {}
             },
             ThemeColor: class { constructor(id) { this.id = id; } },
+            ThemeIcon: class { constructor(id) { this.id = id; } },
             TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
             ViewColumn: { One: 1, Two: 2 },
             ProgressLocation: { Notification: 15 },
@@ -359,7 +360,74 @@ async function runTests() {
         }
     });
 
-    // 9. Bundled dist/extension.js sanity check
+    // 9. Study plan intro parsing, 0x3f-snapshot v2 integrity, and Intro Webview rendering
+    await test("Study plan intros: parser extraction, snapshot v2, and Intro Webview (KaTeX + tabs + images)", async () => {
+        const { parseDiscussMarkdown, STUDY_PLAN_SCHEMA_VERSION } = require("../out/src/services/studyPlanParser");
+        const { leetCodeStudyPlanIntroProvider } = require("../out/src/webview/leetCodeStudyPlanIntroProvider");
+        const { markdownEngine } = require("../out/src/webview/markdownEngine");
+        markdownEngine.setExtensionRoot(path.join(__dirname, ".."));
+
+        const sampleMd = [
+            "![cover](https://pic.leetcode.cn/demo.png)",
+            "专题开篇说明文字，包含学习路线建议。",
+            "",
+            "## §1.1 定长滑动窗口",
+            "核心公式：$[l, r]$ 长度为 $r - l + 1$。",
+            "```cpp [sol-C++]",
+            "int solve() { return 0; }",
+            "```",
+            "```py [sol-Python3]",
+            "def solve(): return 0",
+            "```",
+            "- [1456. 定长子串中元音的最大数目](https://leetcode.cn/problems/maximum-number-of-vowels-in-a-substring-of-given-length/) 1263",
+            "**思维扩展**：",
+            "- [209. 长度最小的子数组](https://leetcode.cn/problems/minimum-size-subarray-sum/)",
+        ].join("\n");
+
+        const parsed = parseDiscussMarkdown(sampleMd, {
+            id: "test-plan",
+            title: "测试题单",
+            sourceType: "discuss-url",
+            sourceUrl: "https://leetcode.cn/circle/discuss/0viNMK/",
+        });
+        assert.strictEqual(parsed.schemaVersion, STUDY_PLAN_SCHEMA_VERSION);
+        assert(parsed.introMarkdown && parsed.introMarkdown.includes("pic.leetcode.cn/demo.png"));
+        assert.strictEqual(parsed.sections.length, 1);
+        const sec = parsed.sections[0];
+        assert.strictEqual(sec.problems.length, 2);
+        assert(sec.introMarkdown && sec.introMarkdown.includes("核心公式"));
+        assert(sec.introMarkdown.includes("```cpp [sol-C++]"));
+        assert(!sec.introMarkdown.includes("思维扩展"), "Bare mid-list divider label must be filtered");
+
+        leetCodeStudyPlanIntroProvider.showIntro({
+            title: sec.title,
+            planTitle: parsed.title,
+            markdown: sec.introMarkdown,
+            sourceUrl: parsed.sourceUrl,
+            isPlanRoot: false,
+        });
+        const html = leetCodeStudyPlanIntroProvider.getWebviewContent();
+        assert(html.includes('name="referrer" content="no-referrer"'), "Must include no-referrer for pic.leetcode.cn");
+        assert(html.includes("katex-html"), "Intro Webview must render offline KaTeX formulas");
+        assert(html.includes("lcpp-lang-btn"), "Intro Webview must render clickable multi-language code tabs");
+        assert(html.includes("openProblem"), "Intro Webview must intercept problem links");
+
+        // Verify bundled 0x3f-snapshot.json has v2 schema & rich intros
+        const snap = await fse.readJson(path.join(__dirname, "..", "resources", "studyplans", "0x3f-snapshot.json"));
+        assert(snap.length >= 12);
+        assert(snap.every((p) => p.schemaVersion === STUDY_PLAN_SCHEMA_VERSION));
+        let introSections = 0;
+        const walk = (secs) => {
+            for (const s of secs || []) {
+                if (s.introMarkdown) introSections++;
+                walk(s.sections);
+            }
+        };
+        for (const p of snap) walk(p.sections);
+        assert(introSections >= 150, `Expected >= 150 sections with introMarkdown, got ${introSections}`);
+    });
+
+    // 10. Bundled dist/extension.js sanity check
     await test("Bundled dist/extension.js loads cleanly", async () => {
         const ext = require("../dist/extension.js");
         assert.strictEqual(typeof ext.activate, "function");

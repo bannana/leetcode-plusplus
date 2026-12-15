@@ -210,6 +210,12 @@
                 "title": "%command.removeCustomStudyPlan.title%",
                 "category": "Leetcode++",
                 "icon": "$(trash)"
+            },
+            {
+                "command": "leetcodepp.showStudyPlanIntro",
+                "title": "%command.showStudyPlanIntro.title%",
+                "category": "Leetcode++",
+                "icon": "$(book)"
             }
         ],
         "viewsContainers": {
@@ -351,6 +357,10 @@
                 },
                 {
                     "command": "leetcodepp.exportStudyPlan",
+                    "when": "never"
+                },
+                {
+                    "command": "leetcodepp.showStudyPlanIntro",
                     "when": "never"
                 }
             ],

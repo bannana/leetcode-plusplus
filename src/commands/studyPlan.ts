@@ -15,6 +15,14 @@ import { studyPlanService } from "../services/studyPlanService";
 import { IQuickItemEx } from "../shared";
 import { sanitizeFileNameSegment } from "../utils/problemUtils";
 import { DialogOptions, DialogType, promptForOpenOutputChannel } from "../utils/uiUtils";
+import { IStudyPlanIntroPayload, leetCodeStudyPlanIntroProvider } from "../webview/leetCodeStudyPlanIntroProvider";
+
+export function showStudyPlanIntro(payload?: IStudyPlanIntroPayload): void {
+    if (!payload || !payload.markdown) {
+        return;
+    }
+    leetCodeStudyPlanIntroProvider.showIntro(payload);
+}
 
 export async function refreshStudyPlansAndRatings(): Promise<void> {
     await vscode.window.withProgress(
