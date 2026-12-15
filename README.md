@@ -87,7 +87,7 @@
 - **方式一（推荐）**：在 VS Code 扩展商店中搜索 **`Leetcode++`**（ID: `bannana.leetcode-plusplus`）点击安装。
 - **方式二（手动安装 `.vsix`）**：从 [GitHub Releases](https://github.com/bannana/leetcode-plusplus/releases) 下载最新 `.vsix` 安装包，执行：
   ```bash
-  code --install-extension leetcode-plusplus-2.0.0.vsix
+  code --install-extension leetcode-plusplus-2.0.1.vsix
   ```
 
 ### 2. 登录力扣（三合一极简认证）

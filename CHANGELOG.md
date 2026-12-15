@@ -2,6 +2,11 @@
 
 All notable changes to **Leetcode++** will be documented in this file.
 
+## [2.0.1] - 2026-12-16
+
+### Documentation
+- Rewrote `README.md` into a comprehensive v2.0 feature guide, comparison table, configuration reference, and FAQ for GitHub and VS Code Marketplace.
+
 ## [2.0.0] - 2026-12-15
 
 ### Breaking / Architecture Upgrade
