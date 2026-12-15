@@ -18,6 +18,12 @@ class LeetCodeSolutionProvider extends LeetCodeWebview {
         this.showWebviewInternal();
     }
 
+    public closeIfDifferentProblem(problemId: string): void {
+        if (this.panel && this.article && this.article.problemId !== problemId) {
+            this.panel.dispose();
+        }
+    }
+
     protected getWebviewOption(): ILeetCodeWebviewOption {
         const title: string = this.article
             ? `题解: [${this.article.problemId}] ${this.article.problemTitle}`

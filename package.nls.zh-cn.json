@@ -9,6 +9,7 @@
     "command.refreshExplorer.title": "刷新",
     "command.pickOne.title": "随机一题",
     "command.showProblem.title": "打开代码",
+    "command.resetProblemCode.title": "重置默认代码",
     "command.previewProblem.title": "预览题目",
     "command.searchProblem.title": "搜索题目",
     "command.showSolution.title": "查看题解",

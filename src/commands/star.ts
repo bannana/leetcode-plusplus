@@ -1,34 +1,43 @@
-
 // Copyright (c) jdneo. All rights reserved.
+// Copyright (c) 2026 bannana (Leetcode++ Contributors).
 // Licensed under the MIT license.
 
 import { customCodeLensProvider } from "../codelens/CustomCodeLensProvider";
 import { LeetCodeNode } from "../explorer/LeetCodeNode";
 import { leetCodeTreeDataProvider } from "../explorer/LeetCodeTreeDataProvider";
-import { leetCodeExecutor } from "../leetCodeExecutor";
+import { leetCodeChannel } from "../leetCodeChannel";
+import { leetCodeApiClient } from "../services/leetCodeApiClient";
 import { hasStarShortcut } from "../utils/settingUtils";
 import { DialogType, promptForOpenOutputChannel } from "../utils/uiUtils";
 
 export async function addFavorite(node: LeetCodeNode): Promise<void> {
     try {
-        await leetCodeExecutor.toggleFavorite(node, true);
+        await leetCodeApiClient.toggleFavorite(node, true);
         await leetCodeTreeDataProvider.refresh();
         if (hasStarShortcut()) {
             customCodeLensProvider.refresh();
         }
-    } catch (error) {
-        await promptForOpenOutputChannel("Failed to add the problem to favorite. Please open the output channel for details.", DialogType.error);
+    } catch (error: any) {
+        leetCodeChannel.appendLine(`[Favorite Error] ${error?.stack || error}`);
+        await promptForOpenOutputChannel(
+            `加入收藏失败: ${error?.message || error}，请查看输出日志。`,
+            DialogType.error
+        );
     }
 }
 
 export async function removeFavorite(node: LeetCodeNode): Promise<void> {
     try {
-        await leetCodeExecutor.toggleFavorite(node, false);
+        await leetCodeApiClient.toggleFavorite(node, false);
         await leetCodeTreeDataProvider.refresh();
         if (hasStarShortcut()) {
             customCodeLensProvider.refresh();
         }
-    } catch (error) {
-        await promptForOpenOutputChannel("Failed to remove the problem from favorite. Please open the output channel for details.", DialogType.error);
+    } catch (error: any) {
+        leetCodeChannel.appendLine(`[Favorite Error] ${error?.stack || error}`);
+        await promptForOpenOutputChannel(
+            `取消收藏失败: ${error?.message || error}，请查看输出日志。`,
+            DialogType.error
+        );
     }
 }

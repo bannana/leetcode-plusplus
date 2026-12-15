@@ -1,26 +1,22 @@
 // Copyright (c) jdneo. All rights reserved.
+// Copyright (c) 2026 bannana (Leetcode++ Contributors).
 // Licensed under the MIT license.
 
 import axios from "axios";
-import * as cp from "child_process";
 import { EventEmitter } from "events";
 import * as vscode from "vscode";
-import { leetCodeChannel } from "./leetCodeChannel";
-import { leetCodeExecutor } from "./leetCodeExecutor";
-import { Endpoint, loginArgsMapping, urls, urlsCn, UserStatus } from "./shared";
-import { createEnvOption } from "./utils/cpUtils";
-import { DialogType, promptForOpenOutputChannel } from "./utils/uiUtils";
-import * as wsl from "./utils/wslUtils";
 import { getLeetCodeEndpoint } from "./commands/plugin";
 import { globalState } from "./globalState";
+import { leetCodeChannel } from "./leetCodeChannel";
 import { queryUserData } from "./request/query-user-data";
+import { leetCodeApiClient } from "./services/leetCodeApiClient";
+import { Endpoint, urls, urlsCn, UserStatus } from "./shared";
 import { parseQuery } from "./utils/toolUtils";
+import { DialogType, promptForOpenOutputChannel } from "./utils/uiUtils";
 
 class LeetCodeManager extends EventEmitter {
     private currentUser: string | undefined;
     private userStatus: UserStatus;
-    private readonly successRegex: RegExp = /(?:.*)Successfully .*login as (.*)/i;
-    private readonly failRegex: RegExp = /.*\[ERROR\].*/i;
 
     constructor() {
         super();
@@ -30,31 +26,70 @@ class LeetCodeManager extends EventEmitter {
     }
 
     public async getLoginStatus(): Promise<void> {
-        try {
-            const result: string = await leetCodeExecutor.getUserInfo();
-            this.currentUser = this.tryParseUserName(result);
-            this.userStatus = UserStatus.SignedIn;
-            if (globalState.getCookie() && !globalState.getUserStatus()) {
-                queryUserData()
-                    .then((data) => {
-                        if (data && data.isSignedIn) {
-                            globalState.setUserStatus(data);
-                        }
-                    })
-                    .catch(() => { /* ignore background status refresh errors */ });
-            }
-        } catch (error) {
+        const cookie: string | undefined = globalState.getCookie();
+        if (!cookie) {
             this.currentUser = undefined;
             this.userStatus = UserStatus.SignedOut;
-            globalState.removeAll();
+            this.emit("statusChanged");
+            return;
+        }
+        try {
+            const data = await queryUserData();
+            if (data && data.isSignedIn && data.username) {
+                globalState.setUserStatus(data);
+                this.currentUser = data.username;
+                this.userStatus = UserStatus.SignedIn;
+            } else {
+                this.currentUser = undefined;
+                this.userStatus = UserStatus.SignedOut;
+                await globalState.removeAll();
+            }
+        } catch (error: any) {
+            leetCodeChannel.appendLine(`[Auth] Failed to verify login status: ${error?.message || error}`);
+            // Keep cached username if network is temporarily offline
+            const cachedUser = globalState.getUserStatus();
+            if (cachedUser?.username) {
+                this.currentUser = cachedUser.username;
+                this.userStatus = UserStatus.SignedIn;
+            } else {
+                this.currentUser = undefined;
+                this.userStatus = UserStatus.SignedOut;
+            }
         } finally {
             this.emit("statusChanged");
         }
     }
 
+    private extractCookieFromCurl(raw: string): string | undefined {
+        // Supports Chrome/Edge/Firefox "Copy as cURL (bash/cmd)":
+        //   -H 'cookie: ...' / -H "Cookie: ..." / -b '...' / --cookie '...'
+        const headerMatch: RegExpMatchArray | null = raw.match(/(?:-H|--header)\s+['"]\s*cookie\s*:\s*([^'"]+)['"]/i);
+        if (headerMatch && headerMatch[1]) {
+            return headerMatch[1].trim();
+        }
+        const bMatch: RegExpMatchArray | null = raw.match(/(?:-b|--cookie)\s+['"]([^'"]+)['"]/i);
+        if (bMatch && bMatch[1]) {
+            return bMatch[1].trim();
+        }
+        return undefined;
+    }
+
     private async normalizeAndCompleteCookie(raw: string): Promise<string> {
         let cleaned: string = (raw || "").trim();
-        // Support pasting a vscode://...?cookie=... callback URI
+        if (!cleaned) {
+            return "";
+        }
+
+        // 1. Support pasting browser "Copy as cURL" command directly
+        if (/^curl\s+/i.test(cleaned)) {
+            const fromCurl: string | undefined = this.extractCookieFromCurl(cleaned);
+            if (!fromCurl) {
+                throw new Error("未能从 cURL 命令中提取到 Cookie，请确认复制的是已登录请求的 cURL。");
+            }
+            cleaned = fromCurl;
+        }
+
+        // 2. Support pasting a vscode://...?cookie=... callback URI
         if (/^vscode(?:-insiders)?:\/\//i.test(cleaned)) {
             const idx: number = cleaned.indexOf("?");
             if (idx >= 0) {
@@ -64,9 +99,9 @@ class LeetCodeManager extends EventEmitter {
                 }
             }
         }
-        // Strip leading "Cookie:" header name if copied from DevTools
+
+        // 3. Strip leading "Cookie:" header name, wrapping quotes, and line breaks
         cleaned = cleaned.replace(/^cookie\s*:\s*/i, "").trim();
-        // Remove wrapping quotes and embedded line breaks
         if ((cleaned.startsWith('"') && cleaned.endsWith('"')) || (cleaned.startsWith("'") && cleaned.endsWith("'"))) {
             cleaned = cleaned.slice(1, -1);
         }
@@ -75,18 +110,17 @@ class LeetCodeManager extends EventEmitter {
             return "";
         }
 
-        // If user pasted only the raw LEETCODE_SESSION token value (e.g. "eyJ..." without key=value),
-        // automatically wrap it as LEETCODE_SESSION=<value>.
+        // 4. Support pasting raw LEETCODE_SESSION value directly (e.g. "eyJ...")
         const hasSessionKey: boolean = /(?:^|;\s*)LEETCODE_SESSION=/i.test(cleaned);
         if (!hasSessionKey) {
             if (!cleaned.includes(";") && (!cleaned.includes("=") || /^eyJ[A-Za-z0-9._-]+=*$/.test(cleaned))) {
                 cleaned = `LEETCODE_SESSION=${cleaned}`;
             } else {
-                throw new Error("未检测到 LEETCODE_SESSION，请直接粘贴 LEETCODE_SESSION 的值或包含 LEETCODE_SESSION=... 的完整 Cookie。");
+                throw new Error("未检测到 LEETCODE_SESSION，请粘贴 LEETCODE_SESSION 值、完整 Cookie 或浏览器复制的 cURL。");
             }
         }
 
-        // Auto-fetch csrftoken if missing (vsc-leetcode-cli requires both LEETCODE_SESSION and csrftoken)
+        // 5. Auto-fetch csrftoken if missing
         const hasCsrfKey: boolean = /(?:^|;\s*)csrftoken=/i.test(cleaned);
         if (!hasCsrfKey) {
             const csrfToken: string | undefined = await this.fetchFreshCsrfToken();
@@ -133,14 +167,14 @@ class LeetCodeManager extends EventEmitter {
         if (!cookie) {
             throw new Error("输入不能为空");
         }
-        globalState.setCookie(cookie);
+        await globalState.setCookie(cookie);
         const data = await queryUserData();
         if (!data || !data.isSignedIn || !data.username) {
-            globalState.removeCookie();
+            await globalState.removeCookie();
             throw new Error("登录凭证无效或已过期，请确认已在浏览器登录力扣并复制最新的 LEETCODE_SESSION 值。");
         }
-        globalState.setUserStatus(data);
-        await this.setCookieToCli(cookie, data.username);
+        await globalState.setUserStatus(data);
+        leetCodeApiClient.clearMemoryCache();
         vscode.window.showInformationMessage(`已成功登录 Leetcode++：${data.username}`);
         this.currentUser = data.username;
         this.userStatus = UserStatus.SignedIn;
@@ -149,54 +183,33 @@ class LeetCodeManager extends EventEmitter {
 
     public async handleUriSignIn(uri: vscode.Uri): Promise<void> {
         try {
-            await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification }, async (progress: vscode.Progress<{}>) => {
-                progress.report({ message: "Fetching user data..." });
+            await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification }, async (progress) => {
+                progress.report({ message: "正在同步用户信息..." });
                 const queryParams = parseQuery(uri.query);
                 const cookie = queryParams["cookie"];
                 if (!cookie) {
-                    promptForOpenOutputChannel(`Failed to get cookie. Please log in again`, DialogType.error);
+                    promptForOpenOutputChannel("未能获取到登录 Cookie，请重新登录。", DialogType.error);
                     return;
                 }
-
-                await this.updateUserStatusWithCookie(cookie)
-
+                await this.updateUserStatusWithCookie(cookie);
             });
-        } catch (error) {
-            promptForOpenOutputChannel(`Failed to log in. Please open the output channel for details`, DialogType.error);
+        } catch (error: any) {
+            leetCodeChannel.appendLine(`[UriSignIn Error] ${error?.stack || error}`);
+            promptForOpenOutputChannel(`登录失败: ${error?.message || error}`, DialogType.error);
         }
-    }
-
-    public async handleInputCookieSignIn(): Promise<boolean> {
-        const isCn: boolean = getLeetCodeEndpoint() === Endpoint.LeetCodeCN;
-        const siteDomain: string = isCn ? "leetcode.cn" : "leetcode.com";
-        const cookie: string | undefined = await vscode.window.showInputBox({
-            title: `登录 Leetcode++ (${siteDomain})`,
-            prompt: `粘贴 LEETCODE_SESSION 的值（F12 → Application/应用 → Cookies → ${siteDomain} → LEETCODE_SESSION），或粘贴完整 Cookie`,
-            placeHolder: "直接粘贴 LEETCODE_SESSION 值（eyJ...）或完整 Cookie 键值对",
-            password: true,
-            ignoreFocusOut: true,
-            validateInput: (s: string): string | undefined =>
-                s && s.trim() ? undefined : "请输入 LEETCODE_SESSION 值或完整 Cookie",
-        });
-
-        if (!cookie) {
-            return false;
-        }
-
-        await this.updateUserStatusWithCookie(cookie);
-        return true;
     }
 
     public async signIn(): Promise<void> {
+        const siteDomain: string = getLeetCodeEndpoint() === Endpoint.LeetCodeCN ? "leetcode.cn" : "leetcode.com";
         try {
             const rawInput: string | undefined = await vscode.window.showInputBox({
-                title: `登录 Leetcode++ (${getLeetCodeEndpoint() === Endpoint.LeetCodeCN ? "leetcode.cn" : "leetcode.com"})`,
-                prompt: "直接粘贴 LEETCODE_SESSION 的值（浏览器 F12 → 应用/Application → Cookies → LEETCODE_SESSION），也支持粘贴完整 Cookie",
-                placeHolder: "LEETCODE_SESSION 值（eyJ...）或 LEETCODE_SESSION=...; csrftoken=...",
+                title: `登录 Leetcode++ (${siteDomain})`,
+                prompt: `直接粘贴 LEETCODE_SESSION 值（Cookies → ${siteDomain} → LEETCODE_SESSION），也支持完整 Cookie 或浏览器复制的 cURL`,
+                placeHolder: "LEETCODE_SESSION 值（eyJ...）、完整 Cookie 或 curl '...'",
                 password: true,
                 ignoreFocusOut: true,
                 validateInput: (s: string): string | undefined =>
-                    s && s.trim() ? undefined : "请输入 LEETCODE_SESSION 值或完整 Cookie",
+                    s && s.trim() ? undefined : "请输入 LEETCODE_SESSION 值、完整 Cookie 或 cURL",
             });
             if (!rawInput) {
                 return;
@@ -217,16 +230,12 @@ class LeetCodeManager extends EventEmitter {
     }
 
     public async signOut(): Promise<void> {
-        try {
-            await leetCodeExecutor.signOut();
-            vscode.window.showInformationMessage("Successfully signed out.");
-            this.currentUser = undefined;
-            this.userStatus = UserStatus.SignedOut;
-            globalState.removeAll();
-            this.emit("statusChanged");
-        } catch (error) {
-            // swallow the error when sign out.
-        }
+        this.currentUser = undefined;
+        this.userStatus = UserStatus.SignedOut;
+        leetCodeApiClient.clearMemoryCache();
+        await globalState.removeAll();
+        vscode.window.showInformationMessage("已退出登录。");
+        this.emit("statusChanged");
     }
 
     public getStatus(): UserStatus {
@@ -237,16 +246,6 @@ class LeetCodeManager extends EventEmitter {
         return this.currentUser;
     }
 
-    private tryParseUserName(output: string): string {
-        const reg: RegExp = /^\s*.\s*(.+?)\s*https:\/\/leetcode/m;
-        const match: RegExpMatchArray | null = output.match(reg);
-        if (match && match.length === 2) {
-            return match[1].trim();
-        }
-
-        return "Unknown";
-    }
-
     public getAuthLoginUrl(): string {
         switch (getLeetCodeEndpoint()) {
             case Endpoint.LeetCodeCN:
@@ -255,61 +254,6 @@ class LeetCodeManager extends EventEmitter {
             default:
                 return urls.authLoginUrl;
         }
-    }
-
-    public setCookieToCli(cookie: string, name: string): Promise<void> {
-        return new Promise(async (resolve: (res: void) => void, reject: (e: Error) => void) => {
-            const leetCodeBinaryPath: string = await leetCodeExecutor.getLeetCodeBinaryPath();
-
-            const childProc: cp.ChildProcess = wsl.useWsl()
-                ? cp.spawn("wsl", [leetCodeExecutor.node, leetCodeBinaryPath, "user", loginArgsMapping.get("Cookie") ?? ""], {
-                      shell: true,
-                  })
-                : cp.spawn(leetCodeExecutor.node, [leetCodeBinaryPath, "user", loginArgsMapping.get("Cookie") ?? ""], {
-                      shell: true,
-                      env: createEnvOption(),
-                  });
-
-            let settled: boolean = false;
-            const finishResolve = (): void => {
-                if (!settled) {
-                    settled = true;
-                    resolve();
-                }
-            };
-            const finishReject = (err: Error): void => {
-                if (!settled) {
-                    settled = true;
-                    reject(err);
-                }
-            };
-
-            childProc.stdout?.on("data", async (data: string | Buffer) => {
-                data = data.toString();
-                leetCodeChannel.append(data);
-                const successMatch: RegExpMatchArray | null = data.match(this.successRegex);
-                if (successMatch && successMatch[1]) {
-                    childProc.stdin?.end();
-                    return finishResolve();
-                } else if (data.match(this.failRegex)) {
-                    childProc.stdin?.end();
-                    return finishReject(new Error("CLI Cookie 登录失败，请查看输出日志。"));
-                } else if (data.match(/login: /)) {
-                    childProc.stdin?.write(`${name}\n`);
-                } else if (data.match(/cookie: /)) {
-                    childProc.stdin?.write(`${cookie}\n`);
-                }
-            });
-
-            childProc.stderr?.on("data", (data: string | Buffer) => leetCodeChannel.append(data.toString()));
-
-            childProc.on("error", finishReject);
-            childProc.on("close", (code: number | null) => {
-                if (!settled) {
-                    finishReject(new Error(`CLI 进程异常退出 (exit code: ${code})`));
-                }
-            });
-        });
     }
 }
 

@@ -28,6 +28,8 @@ export interface IGraphQLQuestionData {
     dislikes: number;
     isPaidOnly: boolean;
     categoryTitle?: string;
+    sampleTestCase?: string;
+    exampleTestcases?: string;
     topicTags: Array<{ name: string; slug: string; translatedName?: string }>;
     codeSnippets: Array<{ lang: string; langSlug: string; code: string }>;
 }

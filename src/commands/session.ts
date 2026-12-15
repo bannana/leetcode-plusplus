@@ -1,9 +1,11 @@
 // Copyright (c) jdneo. All rights reserved.
+// Copyright (c) 2026 bannana (Leetcode++ Contributors).
 // Licensed under the MIT license.
 
 import * as vscode from "vscode";
-import { leetCodeExecutor } from "../leetCodeExecutor";
+import { leetCodeChannel } from "../leetCodeChannel";
 import { leetCodeManager } from "../leetCodeManager";
+import { ISessionInfo, leetCodeApiClient } from "../services/leetCodeApiClient";
 import { IQuickItemEx } from "../shared";
 import { DialogOptions, DialogType, promptForOpenOutputChannel, promptForSignIn } from "../utils/uiUtils";
 
@@ -13,27 +15,20 @@ export async function getSessionList(): Promise<ISession[]> {
         promptForSignIn();
         return [];
     }
-    const result: string = await leetCodeExecutor.listSessions();
-    const lines: string[] = result.split("\n");
-    const sessions: ISession[] = [];
-    const reg: RegExp = /(.?)\s*(\d+)\s+(.*)\s+(\d+ \(\s*\d+\.\d+ %\))\s+(\d+ \(\s*\d+\.\d+ %\))/;
-    for (const line of lines) {
-        const match: RegExpMatchArray | null = line.match(reg);
-        if (match && match.length === 6) {
-            sessions.push({
-                active: !!(match[1].trim()),
-                id: match[2].trim(),
-                name: match[3].trim(),
-                acQuestions: match[4].trim(),
-                acSubmits: match[5].trim(),
-            });
-        }
-    }
-    return sessions;
+    const rawSessions: ISessionInfo[] = await leetCodeApiClient.listSessions();
+    return rawSessions.map((s: ISessionInfo) => ({
+        active: Boolean(s.is_active),
+        id: s.id,
+        name: s.name || "Anonymous Session",
+        acQuestions: `${s.ac_questions ?? 0} / ${s.submitted_questions ?? 0}`,
+        acSubmits: `${s.total_acs ?? 0} / ${s.total_submitted ?? 0}`,
+    }));
 }
 
 export async function manageSessions(): Promise<void> {
-    const choice: IQuickItemEx<ISession | string> | undefined = await vscode.window.showQuickPick(parseSessionsToPicks(true /* includeOperation */));
+    const choice: IQuickItemEx<ISession | string> | undefined = await vscode.window.showQuickPick(
+        parseSessionsToPicks(true /* includeOperation */)
+    );
     if (!choice || choice.description === "Active") {
         return;
     }
@@ -46,69 +41,74 @@ export async function manageSessions(): Promise<void> {
         return;
     }
     try {
-        await leetCodeExecutor.enableSession((choice.value as ISession).id);
-        vscode.window.showInformationMessage(`Successfully switched to session '${choice.label}'.`);
+        await leetCodeApiClient.activateSession((choice.value as ISession).id);
+        vscode.window.showInformationMessage(`已切换至会话：${choice.label}`);
         await vscode.commands.executeCommand("leetcodepp.refreshExplorer");
-    } catch (error) {
-        await promptForOpenOutputChannel("Failed to switch session. Please open the output channel for details.", DialogType.error);
+    } catch (error: any) {
+        leetCodeChannel.appendLine(`[Session Error] ${error?.stack || error}`);
+        await promptForOpenOutputChannel("切换会话失败，请查看输出日志。", DialogType.error);
     }
 }
 
 async function parseSessionsToPicks(includeOperations: boolean = false): Promise<Array<IQuickItemEx<ISession | string>>> {
-    return new Promise(async (resolve: (res: Array<IQuickItemEx<ISession | string>>) => void): Promise<void> => {
-        try {
-            const sessions: ISession[] = await getSessionList();
-            const picks: Array<IQuickItemEx<ISession | string>> = sessions.map((s: ISession) => Object.assign({}, {
-                label: `${s.active ? "$(check) " : ""}${s.name}`,
-                description: s.active ? "Active" : "",
-                detail: `AC Questions: ${s.acQuestions}, AC Submits: ${s.acSubmits}`,
-                value: s,
-            }));
+    try {
+        const sessions: ISession[] = await getSessionList();
+        const picks: Array<IQuickItemEx<ISession | string>> = sessions.map((s: ISession) => ({
+            label: `${s.active ? "$(check) " : ""}${s.name}`,
+            description: s.active ? "Active" : "",
+            detail: `AC Questions: ${s.acQuestions}, AC Submits: ${s.acSubmits}`,
+            value: s,
+        }));
 
-            if (includeOperations) {
-                picks.push(...parseSessionManagementOperations());
-            }
-            resolve(picks);
-        } catch (error) {
-            return await promptForOpenOutputChannel("Failed to list sessions. Please open the output channel for details.", DialogType.error);
+        if (includeOperations) {
+            picks.push(...parseSessionManagementOperations());
         }
-    });
+        return picks;
+    } catch (error: any) {
+        leetCodeChannel.appendLine(`[Session Error] ${error?.stack || error}`);
+        await promptForOpenOutputChannel("获取会话列表失败，请查看输出日志。", DialogType.error);
+        return [];
+    }
 }
 
 function parseSessionManagementOperations(): Array<IQuickItemEx<string>> {
-    return [{
-        label: "$(plus) Create a session",
-        description: "",
-        detail: "Click this item to create a session",
-        value: ":createSession",
-    }, {
-        label: "$(trashcan) Delete a session",
-        description: "",
-        detail: "Click this item to DELETE a session",
-        value: ":deleteSession",
-    }];
+    return [
+        {
+            label: "$(plus) Create a session",
+            description: "",
+            detail: "新建一个刷题进度会话",
+            value: ":createSession",
+        },
+        {
+            label: "$(trashcan) Delete a session",
+            description: "",
+            detail: "删除一个非活动会话",
+            value: ":deleteSession",
+        },
+    ];
 }
 
 async function createSession(): Promise<void> {
     const session: string | undefined = await vscode.window.showInputBox({
-        prompt: "Enter the new session name.",
-        validateInput: (s: string): string | undefined => s && s.trim() ? undefined : "Session name must not be empty",
+        prompt: "输入新会话名称",
+        validateInput: (s: string): string | undefined => (s && s.trim() ? undefined : "会话名称不能为空"),
     });
     if (!session) {
         return;
     }
     try {
-        await leetCodeExecutor.createSession(session);
-        vscode.window.showInformationMessage("New session created, you can switch to it by clicking the status bar.");
-    } catch (error) {
-        await promptForOpenOutputChannel("Failed to create session. Please open the output channel for details.", DialogType.error);
+        await leetCodeApiClient.createSession(session.trim());
+        vscode.window.showInformationMessage("新会话已创建，点击底部状态栏可随时切换。");
+    } catch (error: any) {
+        leetCodeChannel.appendLine(`[Session Error] ${error?.stack || error}`);
+        await promptForOpenOutputChannel("创建会话失败，请查看输出日志。", DialogType.error);
     }
 }
 
 async function deleteSession(): Promise<void> {
     const choice: IQuickItemEx<ISession | string> | undefined = await vscode.window.showQuickPick(
         parseSessionsToPicks(false /* includeOperation */),
-        { placeHolder: "Please select the session you want to delete" },
+        { placeHolder: "选择要删除的会话" }
     );
     if (!choice) {
         return;
@@ -116,39 +116,33 @@ async function deleteSession(): Promise<void> {
 
     const selectedSession: ISession = choice.value as ISession;
     if (selectedSession.active) {
-        vscode.window.showInformationMessage("Cannot delete an active session.");
+        vscode.window.showInformationMessage("无法删除当前正在使用的活动会话。");
         return;
     }
 
     const action: vscode.MessageItem | undefined = await vscode.window.showWarningMessage(
-        `This operation cannot be reverted. Are you sure to delete the session: ${selectedSession.name}?`,
+        `此操作不可恢复，确定要删除会话「${selectedSession.name}」吗？`,
         DialogOptions.yes,
-        DialogOptions.no,
+        DialogOptions.no
     );
     if (action !== DialogOptions.yes) {
         return;
     }
 
     const confirm: string | undefined = await vscode.window.showInputBox({
-        prompt: "Enter 'yes' to confirm deleting the session",
-        validateInput: (value: string): string => {
-            if (value === "yes") {
-                return "";
-            } else {
-                return "Enter 'yes' to confirm";
-            }
-        },
+        prompt: "输入 'yes' 以确认删除该会话",
+        validateInput: (value: string): string => (value === "yes" ? "" : "请输入 'yes' 确认"),
     });
 
     if (confirm === "yes") {
-        await leetCodeExecutor.deleteSession(selectedSession.id);
-        vscode.window.showInformationMessage("The session has been successfully deleted.");
+        await leetCodeApiClient.deleteSession(selectedSession.id);
+        vscode.window.showInformationMessage("会话已删除。");
     }
 }
 
 export interface ISession {
     active: boolean;
-    id: string;
+    id: number;
     name: string;
     acQuestions: string;
     acSubmits: string;

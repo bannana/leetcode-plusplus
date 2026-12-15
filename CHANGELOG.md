@@ -2,6 +2,22 @@
 
 All notable changes to **Leetcode++** will be documented in this file.
 
+## [2.0.0] - 2026-12-15
+
+### Breaking / Architecture Upgrade
+- **Zero-CLI Pure TypeScript Architecture**: Completely removed the unmaintained `vsc-leetcode-cli` child process dependency and external Node.js requirement. All operations (problem listing, descriptions, templates, Test, Submit, Favorites, Sessions) now talk directly to LeetCode GraphQL / REST APIs.
+- **Full `LCCI / LCP / LCR` End-to-End Support**: Interview problems (`面试题`), `LCP`, `LCR`, and newly released contest problems now support preview, code generation, Test, and Submit seamlessly.
+- **Encrypted Credential Storage**: Login credentials are now stored securely in VS Code `SecretStorage` with automatic `Set-Cookie` token refresh (legacy v1.0.0 cookies are migrated automatically).
+- **Ultra-Lean VSIX Package**: Eliminated all packaged `node_modules` via `esbuild` bundling and local KaTeX assets (~40 files total, < 2 MB).
+
+### Added & Improved
+- **cURL Login Support**: Paste `LEETCODE_SESSION` value, full Cookie, or browser "Copy as cURL" command directly into the login box.
+- **Rich Judge Result UI**: Color-coded status banner (`Accepted` / `Wrong Answer` / `TLE` / `Error`), runtime/memory percentiles, and side-by-side multi-case Output vs Expected comparison.
+- **Reset Default Code**: Added `重置默认代码` (`Reset Default Code`) command in editor context menu.
+- **Customizable CodeLens Order**: CodeLens actions (`Submit`, `Test`, `Answer`, `Star`, `Description`) now strictly follow the order configured in `leetcodepp.editor.shortcuts`.
+- **Stale Panel Auto-Cleanup**: Switching to a new problem automatically closes old solution/submission panels from the previous problem.
+- **Cross-Platform Settings Sync Safety**: Changed `workspaceFolder`, `defaultLanguage`, `filePath`, etc. to `machine-overridable` scope so Windows and macOS paths no longer overwrite each other.
+
 ## [1.0.0] - 2026-12-15
 
 ### Added

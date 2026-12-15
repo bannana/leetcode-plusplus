@@ -2,7 +2,7 @@
     "name": "leetcode-plusplus",
     "displayName": "Leetcode++",
     "description": "%extension.description%",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "author": "bannana",
     "publisher": "bannana",
     "license": "MIT",
@@ -41,6 +41,7 @@
         "onCommand:leetcodepp.refreshExplorer",
         "onCommand:leetcodepp.pickOne",
         "onCommand:leetcodepp.showProblem",
+        "onCommand:leetcodepp.resetProblemCode",
         "onCommand:leetcodepp.previewProblem",
         "onCommand:leetcodepp.searchProblem",
         "onCommand:leetcodepp.showSolution",
@@ -101,6 +102,11 @@
                 "title": "%command.showProblem.title%",
                 "category": "Leetcode++",
                 "icon": "$(code)"
+            },
+            {
+                "command": "leetcodepp.resetProblemCode",
+                "title": "%command.resetProblemCode.title%",
+                "category": "Leetcode++"
             },
             {
                 "command": "leetcodepp.previewProblem",
@@ -386,6 +392,10 @@
                 {
                     "command": "leetcodepp.previewProblem",
                     "group": "leetcodepp@4"
+                },
+                {
+                    "command": "leetcodepp.resetProblemCode",
+                    "group": "leetcodepp@5"
                 }
             ]
         },
@@ -444,7 +454,7 @@
                             "swift",
                             "typescript"
                         ],
-                        "scope": "application",
+                        "scope": "machine-overridable",
                         "description": "%config.defaultLanguage.description%"
                     },
                     "leetcodepp.showDescription": {
@@ -460,7 +470,7 @@
                             "Show the problem description in a new webview window",
                             "Show the problem description in the file's comment"
                         ],
-                        "scope": "application",
+                        "scope": "machine-overridable",
                         "description": "%config.showDescription.description%"
                     },
                     "leetcodepp.showCommentDescription": {
@@ -494,12 +504,6 @@
                         "scope": "application",
                         "description": "Show a hint to configure commands key binding."
                     },
-                    "leetcodepp.useWsl": {
-                        "type": "boolean",
-                        "default": false,
-                        "scope": "application",
-                        "description": "%config.useWsl.description%"
-                    },
                     "leetcodepp.endpoint": {
                         "type": "string",
                         "default": "leetcode-cn",
@@ -518,13 +522,13 @@
                     },
                     "leetcodepp.workspaceFolder": {
                         "type": "string",
-                        "scope": "application",
+                        "scope": "machine-overridable",
                         "description": "%config.workspaceFolder.description%",
                         "default": ""
                     },
                     "leetcodepp.filePath": {
                         "type": "object",
-                        "scope": "application",
+                        "scope": "machine-overridable",
                         "description": "%config.filePath.description%",
                         "properties": {
                             "default": {
@@ -587,7 +591,7 @@
                             "test",
                             "solution"
                         ],
-                        "scope": "application",
+                        "scope": "machine-overridable",
                         "items": {
                             "type": "string",
                             "enum": [
@@ -610,14 +614,8 @@
                     "leetcodepp.enableSideMode": {
                         "type": "boolean",
                         "default": true,
-                        "scope": "application",
+                        "scope": "machine-overridable",
                         "description": "%config.enableSideMode.description%"
-                    },
-                    "leetcodepp.nodePath": {
-                        "type": "string",
-                        "default": "node",
-                        "scope": "application",
-                        "description": "%config.nodePath.description%"
                     },
                     "leetcodepp.colorizeProblems": {
                         "type": "boolean",
@@ -657,7 +655,6 @@
         "@types/markdown-it": "0.0.7",
         "@types/mocha": "^2.2.42",
         "@types/node": "^14.14.33",
-        "@types/require-from-string": "^1.2.0",
         "@types/vscode": "1.57.0",
         "esbuild": "^0.28.2",
         "tslint": "^5.20.1",
@@ -669,9 +666,6 @@
         "highlight.js": "^10.7.2",
         "katex": "^0.19.1",
         "lodash": "^4.17.21",
-        "markdown-it": "^8.4.2",
-        "require-from-string": "^2.0.2",
-        "unescape-js": "^1.1.4",
-        "vsc-leetcode-cli": "2.8.1"
+        "markdown-it": "^8.4.2"
     }
 }

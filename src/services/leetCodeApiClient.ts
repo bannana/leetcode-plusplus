@@ -1,0 +1,647 @@
+// Copyright (c) 2026 bannana (Leetcode++ Contributors).
+// Licensed under the MIT license.
+
+import * as fse from "fs-extra";
+import * as path from "path";
+import * as vscode from "vscode";
+import { getLeetCodeEndpoint } from "../commands/plugin";
+import { leetCodeChannel } from "../leetCodeChannel";
+import { Endpoint, getUrl, IProblem, ProblemState } from "../shared";
+import { LcAxios } from "../utils/httpUtils";
+import { sleep } from "../utils/toolUtils";
+import { IGraphQLQuestionData, problemMetaService } from "./problemMetaService";
+import { ratingService } from "./ratingService";
+import { solutionService } from "./solutionService";
+
+export interface IJudgeResult {
+    isSubmit: boolean;
+    ok: boolean;
+    statusMsg: string;
+    lang: string;
+    runtime: string;
+    runtimePercentile?: number;
+    memory: string;
+    memoryPercentile?: number;
+    passed: number;
+    total: number;
+    testcase: string;
+    answer: string[];
+    expectedAnswer: string[];
+    stdout: string[];
+    errors: string[];
+    problemId: string;
+    problemTitle?: string;
+}
+
+export interface ISessionInfo {
+    id: number;
+    name: string;
+    is_active: boolean;
+    ac_questions: number;
+    submitted_questions: number;
+    total_acs: number;
+    total_submitted: number;
+}
+
+const LEVEL_TO_DIFFICULTY: Record<number, string> = {
+    1: "Easy",
+    2: "Medium",
+    3: "Hard",
+};
+
+class LeetCodeApiClient {
+    private context: vscode.ExtensionContext | undefined;
+    private companiesMap: Record<string, string[]> = {};
+    private tagsMap: Record<string, string[]> = {};
+    private companiesTagsLoaded: boolean = false;
+    private cachedFavoriteHash: string | undefined;
+    private questionDetailCache: Map<string, IGraphQLQuestionData> = new Map();
+
+    public initialize(context: vscode.ExtensionContext): void {
+        this.context = context;
+    }
+
+    public clearMemoryCache(): void {
+        this.questionDetailCache.clear();
+        this.cachedFavoriteHash = undefined;
+    }
+
+    /**
+     * Fetches the full problem list directly from LeetCode REST + GraphQL (includes algorithms, LCCI, LCP, LCR, etc.).
+     */
+    public async listProblems(useTranslation: boolean): Promise<IProblem[]> {
+        await this.ensureCompaniesAndTags();
+        const baseUrl: string = getUrl("base");
+        const isCn: boolean = getLeetCodeEndpoint() === Endpoint.LeetCodeCN;
+
+        const [allRes, translations] = await Promise.all([
+            LcAxios(`${baseUrl}/api/problems/all/`, { method: "GET" }),
+            isCn && useTranslation ? this.fetchCnTranslations() : Promise.resolve(new Map<string, string>()),
+        ]);
+
+        const pairs: any[] = allRes.data?.stat_status_pairs || [];
+        const problems: IProblem[] = [];
+
+        for (const pair of pairs) {
+            const stat = pair?.stat;
+            if (!stat || stat.question__hide) {
+                continue;
+            }
+            const fid: string = stat.frontend_question_id !== undefined ? String(stat.frontend_question_id).trim() : "";
+            const backendId: string = stat.question_id !== undefined ? String(stat.question_id).trim() : "";
+            const slug: string = String(stat.question__title_slug || "").trim().toLowerCase();
+            if (!fid && !slug) {
+                continue;
+            }
+
+            const totalAcs: number = Number(stat.total_acs || 0);
+            const totalSubmitted: number = Number(stat.total_submitted || 0);
+            const passRate: string = totalSubmitted > 0 ? `${((totalAcs / totalSubmitted) * 100).toFixed(1)} %` : "0.0 %";
+
+            const translatedName: string | undefined = translations.get(backendId);
+            const name: string = (translatedName || stat.question__title || slug || fid).trim();
+
+            problems.push({
+                id: fid || slug,
+                backendId,
+                slug,
+                name,
+                isFavorite: Boolean(pair.is_favor),
+                locked: Boolean(pair.paid_only),
+                state: this.parseStatus(pair.status),
+                difficulty: LEVEL_TO_DIFFICULTY[pair.difficulty?.level] || "Medium",
+                passRate,
+                companies: this.companiesMap[fid] || ["Unknown"],
+                tags: this.tagsMap[fid] || ["Unknown"],
+                rating: ratingService.getRatingById(fid) ?? ratingService.getRatingBySlug(slug),
+            });
+        }
+
+        // Order by numeric id ascending (classic LeetCode order), with non-numeric (LCP/LCR/面试题) after
+        problems.sort((a: IProblem, b: IProblem) => {
+            const na: number = Number(a.id);
+            const nb: number = Number(b.id);
+            const aNum: boolean = !isNaN(na) && /^\d+$/.test(a.id);
+            const bNum: boolean = !isNaN(nb) && /^\d+$/.test(b.id);
+            if (aNum && bNum) {
+                return na - nb;
+            }
+            if (aNum) { return -1; }
+            if (bNum) { return 1; }
+            return a.id.localeCompare(b.id);
+        });
+
+        return problems;
+    }
+
+    /**
+     * Fetches full question detail (statement, tags, code snippets, sample testcases) via GraphQL.
+     */
+    public async getQuestionDetail(problemId: string, knownSlug?: string): Promise<IGraphQLQuestionData> {
+        const slug: string | undefined =
+            knownSlug ||
+            problemMetaService.getById(problemId)?.slug ||
+            ratingService.getSlugById(problemId) ||
+            (await solutionService.resolveSlug(problemId));
+
+        if (!slug) {
+            throw new Error(`无法解析题目 [${problemId}] 对应的题目标识 (slug)。`);
+        }
+
+        const cacheKey: string = `${getLeetCodeEndpoint()}:${slug}`;
+        const cached: IGraphQLQuestionData | undefined = this.questionDetailCache.get(cacheKey);
+        if (cached) {
+            return cached;
+        }
+
+        const graphqlUrl: string = getUrl("userGraphql");
+        const baseUrl: string = getUrl("base");
+        const res = await LcAxios(
+            graphqlUrl,
+            {
+                method: "POST",
+                headers: { referer: `${baseUrl}/problems/${slug}/description/` },
+                data: {
+                    operationName: "questionData",
+                    query: `query questionData($titleSlug: String!) {
+                        question(titleSlug: $titleSlug) {
+                            questionId
+                            questionFrontendId
+                            title
+                            titleSlug
+                            translatedTitle
+                            content
+                            translatedContent
+                            difficulty
+                            likes
+                            dislikes
+                            isPaidOnly
+                            categoryTitle
+                            sampleTestCase
+                            exampleTestcases
+                            topicTags { name slug translatedName }
+                            codeSnippets { lang langSlug code }
+                        }
+                    }`,
+                    variables: { titleSlug: slug },
+                },
+            },
+            false
+        );
+
+        const q: IGraphQLQuestionData | undefined = res.data?.data?.question;
+        if (!q || !q.titleSlug) {
+            throw new Error(`未能获取题目 [${problemId}] 详情 (${slug})。`);
+        }
+        this.questionDetailCache.set(cacheKey, q);
+        return q;
+    }
+
+    /**
+     * Generates a clean code file template from GraphQL question data.
+     */
+    public buildCodeFileContent(
+        qData: IGraphQLQuestionData,
+        problemId: string,
+        language: string,
+        includeDescriptionInComment: boolean,
+        useTranslation: boolean
+    ): string {
+        const snippets = qData.codeSnippets || [];
+        const match =
+            snippets.find((s) => s.langSlug === language) ||
+            snippets.find((s) => language === "golang" && s.langSlug === "go") ||
+            snippets.find((s) => language === "python3" && s.langSlug === "python");
+
+        if (!match) {
+            const supported: string = snippets.map((s) => s.langSlug).join(", ");
+            throw new Error(`本题暂不支持语言 "${language}"。可用语言: ${supported}`);
+        }
+
+        const c: string = this.getLineCommentPrefix(language);
+        const appName: string = getLeetCodeEndpoint() === Endpoint.LeetCodeCN ? "leetcode.cn" : "leetcode";
+        const fid: string = qData.questionFrontendId || problemId;
+        const title: string = (useTranslation && qData.translatedTitle) ? qData.translatedTitle : (qData.title || fid);
+
+        const lines: string[] = [
+            `${c}`,
+            `${c} @lc app=${appName} id=${fid} lang=${language}`,
+            `${c}`,
+            `${c} [${fid}] ${title}`,
+        ];
+
+        if (includeDescriptionInComment) {
+            const rawHtml: string = (useTranslation && qData.translatedContent)
+                ? qData.translatedContent
+                : (qData.content || qData.translatedContent || "");
+            const plainText: string = this.htmlToPlainText(rawHtml);
+            lines.push(`${c}`);
+            for (const textLine of plainText.split(/\r?\n/)) {
+                lines.push(`${c} ${textLine}`);
+            }
+        }
+
+        lines.push(`${c}`, "", `${c} @lc code=start`, match.code, `${c} @lc code=end`, "");
+        return lines.join("\n");
+    }
+
+    /**
+     * Runs test cases directly via LeetCode interpret_solution + check polling.
+     */
+    public async testSolution(filePath: string, customTestCase?: string): Promise<IJudgeResult> {
+        const { problemId, language, code } = await this.parseCodeFile(filePath);
+        const qData: IGraphQLQuestionData = await this.getQuestionDetail(problemId);
+        const dataInput: string =
+            customTestCase !== undefined
+                ? customTestCase
+                : (qData.exampleTestcases || qData.sampleTestCase || "");
+
+        const baseUrl: string = getUrl("base");
+        const submitUrl: string = `${baseUrl}/problems/${qData.titleSlug}/interpret_solution/`;
+        const referer: string = `${baseUrl}/problems/${qData.titleSlug}/description/`;
+
+        const taskResp = await this.postWithRetry(submitUrl, {
+            lang: language,
+            question_id: qData.questionId,
+            typed_code: code,
+            data_input: dataInput,
+            test_mode: false,
+        }, referer);
+
+        const interpretId: string | undefined = taskResp.interpret_id;
+        if (!interpretId) {
+            throw new Error(taskResp.error || "未能启动测试判题任务。");
+        }
+
+        const actualRaw = await this.pollCheckResult(baseUrl, interpretId, referer);
+        let expectedRaw: any;
+        if (taskResp.interpret_expected_id && !actualRaw.expected_code_answer) {
+            expectedRaw = await this.pollCheckResult(baseUrl, taskResp.interpret_expected_id, referer);
+        }
+
+        return this.formatJudgeResult(actualRaw, expectedRaw, {
+            isSubmit: false,
+            problemId: qData.questionFrontendId || problemId,
+            problemTitle: qData.translatedTitle || qData.title,
+            fallbackLang: language,
+            fallbackTestcase: dataInput,
+        });
+    }
+
+    /**
+     * Submits solution directly via LeetCode submit + check polling.
+     */
+    public async submitSolution(filePath: string): Promise<IJudgeResult> {
+        const { problemId, language, code } = await this.parseCodeFile(filePath);
+        const qData: IGraphQLQuestionData = await this.getQuestionDetail(problemId);
+
+        const baseUrl: string = getUrl("base");
+        const submitUrl: string = `${baseUrl}/problems/${qData.titleSlug}/submit/`;
+        const referer: string = `${baseUrl}/problems/${qData.titleSlug}/description/`;
+
+        const taskResp = await this.postWithRetry(submitUrl, {
+            lang: language,
+            question_id: qData.questionId,
+            typed_code: code,
+            judge_type: "large",
+            test_mode: false,
+        }, referer);
+
+        const submissionId: string | undefined = taskResp.submission_id ? String(taskResp.submission_id) : undefined;
+        if (!submissionId) {
+            throw new Error(taskResp.error || "提交失败，未返回 submission_id。");
+        }
+
+        const rawResult = await this.pollCheckResult(baseUrl, submissionId, referer);
+        return this.formatJudgeResult(rawResult, undefined, {
+            isSubmit: true,
+            problemId: qData.questionFrontendId || problemId,
+            problemTitle: qData.translatedTitle || qData.title,
+            fallbackLang: language,
+            fallbackTestcase: "",
+        });
+    }
+
+    /**
+     * Adds or removes a problem from the user's default LeetCode favorite list.
+     */
+    public async toggleFavorite(node: IProblem, addToFavorite: boolean): Promise<void> {
+        const favoriteIdHash: string = await this.getDefaultFavoriteHash();
+        let backendId: string | undefined = node.backendId;
+        if (!backendId) {
+            const qData: IGraphQLQuestionData = await this.getQuestionDetail(node.id, node.slug);
+            backendId = qData.questionId;
+        }
+        const graphqlUrl: string = getUrl("userGraphql");
+        const operationName: string = addToFavorite ? "addQuestionToFavorite" : "removeQuestionFromFavorite";
+        const res = await LcAxios(graphqlUrl, {
+            method: "POST",
+            data: {
+                operationName,
+                query: `mutation ${operationName}($favoriteIdHash: String!, $questionId: String!) {
+                    ${operationName}(favoriteIdHash: $favoriteIdHash, questionId: $questionId) {
+                        ok
+                        error
+                    }
+                }`,
+                variables: { favoriteIdHash, questionId: String(backendId) },
+            },
+        });
+        const payload = res.data?.data?.[operationName];
+        if (!payload?.ok) {
+            throw new Error(payload?.error || "更新收藏状态失败。");
+        }
+    }
+
+    public async listSessions(): Promise<ISessionInfo[]> {
+        const res = await LcAxios(`${getUrl("base")}/session/`, { method: "POST", data: {} });
+        return res.data?.sessions || [];
+    }
+
+    public async activateSession(sessionId: number): Promise<void> {
+        await LcAxios(`${getUrl("base")}/session/`, {
+            method: "PUT",
+            data: { func: "activate", target: sessionId },
+        });
+    }
+
+    public async createSession(name: string): Promise<void> {
+        await LcAxios(`${getUrl("base")}/session/`, {
+            method: "PUT",
+            data: { func: "create", name },
+        });
+    }
+
+    public async deleteSession(sessionId: number): Promise<void> {
+        await LcAxios(`${getUrl("base")}/session/`, {
+            method: "DELETE",
+            data: { target: sessionId },
+        });
+    }
+
+    private async getDefaultFavoriteHash(): Promise<string> {
+        if (this.cachedFavoriteHash) {
+            return this.cachedFavoriteHash;
+        }
+        const baseUrl: string = getUrl("base");
+        const res = await LcAxios(`${baseUrl}/list/api/questions`, { method: "GET" });
+        const lists: any[] = Array.isArray(res.data) ? res.data : [];
+        const defaultList = lists.find((x: any) => x?.is_default) || lists[0];
+        if (!defaultList?.id_hash) {
+            throw new Error("未能获取力扣默认收藏夹。");
+        }
+        this.cachedFavoriteHash = defaultList.id_hash;
+        return this.cachedFavoriteHash!;
+    }
+
+    private async postWithRetry(url: string, body: any, referer: string): Promise<any> {
+        let delayMs: number = 1500;
+        for (let attempt: number = 0; attempt < 4; attempt++) {
+            try {
+                const res = await LcAxios(url, {
+                    method: "POST",
+                    headers: { referer },
+                    data: body,
+                    validateStatus: (s: number) => s < 500,
+                });
+                if (res.status === 401 || res.status === 403) {
+                    throw new Error("登录状态已过期或无权限（HTTP " + res.status + "），请重新登录。");
+                }
+                if (res.status === 429 || (typeof res.data?.error === "string" && /too soon|frequency/i.test(res.data.error))) {
+                    await sleep(delayMs);
+                    delayMs += 1500;
+                    continue;
+                }
+                if (res.status >= 400) {
+                    throw new Error(res.data?.error || `请求失败 (HTTP ${res.status})`);
+                }
+                if (res.data?.error) {
+                    throw new Error(String(res.data.error));
+                }
+                return res.data;
+            } catch (err: any) {
+                if (attempt === 3 || !/too soon|429/i.test(err?.message || "")) {
+                    throw err;
+                }
+                await sleep(delayMs);
+                delayMs += 1500;
+            }
+        }
+        throw new Error("提交频率受限，请稍后重试。");
+    }
+
+    private async pollCheckResult(baseUrl: string, id: string, referer: string): Promise<any> {
+        const checkUrl: string = `${baseUrl}/submissions/detail/${id}/check/`;
+        for (let i: number = 0; i < 60; i++) {
+            await sleep(i === 0 ? 700 : 1000);
+            const res = await LcAxios(checkUrl, {
+                method: "GET",
+                headers: { referer },
+            });
+            const data = res.data;
+            if (data && data.state === "SUCCESS") {
+                return data;
+            }
+        }
+        throw new Error("判题超时，请稍后在网页提交记录中查看结果。");
+    }
+
+    private formatJudgeResult(
+        raw: any,
+        expectedRaw: any | undefined,
+        meta: {
+            isSubmit: boolean;
+            problemId: string;
+            problemTitle?: string;
+            fallbackLang: string;
+            fallbackTestcase: string;
+        }
+    ): IJudgeResult {
+        const errors: string[] = [];
+        for (const [key, val] of Object.entries(raw || {})) {
+            if (/_error$/.test(key) && typeof val === "string" && val.trim().length > 0) {
+                errors.push(val.trim());
+            }
+        }
+
+        const toLines = (v: any): string[] => {
+            if (v === undefined || v === null) { return []; }
+            if (Array.isArray(v)) { return v.map((x) => String(x)); }
+            const s: string = String(v);
+            return s.length > 0 ? s.split("\n") : [];
+        };
+
+        let answer: string[];
+        let expectedAnswer: string[];
+        let stdout: string[];
+        if (!meta.isSubmit) {
+            answer = toLines(raw.code_answer);
+            expectedAnswer = toLines(raw.expected_code_answer ?? expectedRaw?.code_answer);
+            stdout = toLines(raw.code_output ?? raw.std_output_list);
+        } else {
+            answer = toLines(raw.code_output);
+            expectedAnswer = toLines(raw.expected_output);
+            stdout = toLines(raw.std_output);
+        }
+
+        const statusMsg: string = raw.status_msg || (raw.run_success ? "Accepted" : "Failed");
+        const passed: number = Number(raw.total_correct ?? 0);
+        const total: number = Number(raw.total_testcases ?? 0);
+
+        let ok: boolean = Boolean(raw.run_success) && errors.length === 0;
+        if (meta.isSubmit) {
+            ok = ok && statusMsg === "Accepted" && (total === 0 || passed === total);
+        } else {
+            if (raw.correct_answer !== undefined) {
+                ok = ok && Boolean(raw.correct_answer);
+            } else if (expectedAnswer.length > 0 && answer.length > 0) {
+                ok = ok && answer.join("\n").trim() === expectedAnswer.join("\n").trim();
+            }
+        }
+
+        const testcase: string = String(raw.input || raw.last_testcase || meta.fallbackTestcase || "").trim();
+
+        return {
+            isSubmit: meta.isSubmit,
+            ok,
+            statusMsg,
+            lang: raw.pretty_lang || raw.lang || meta.fallbackLang,
+            runtime: raw.status_runtime || "N/A",
+            runtimePercentile: typeof raw.runtime_percentile === "number" ? raw.runtime_percentile : undefined,
+            memory: raw.status_memory || "N/A",
+            memoryPercentile: typeof raw.memory_percentile === "number" ? raw.memory_percentile : undefined,
+            passed,
+            total,
+            testcase,
+            answer,
+            expectedAnswer,
+            stdout,
+            errors,
+            problemId: meta.problemId,
+            problemTitle: meta.problemTitle,
+        };
+    }
+
+    private async parseCodeFile(filePath: string): Promise<{ problemId: string; language: string; code: string }> {
+        const content: string = await fse.readFile(filePath, "utf8");
+        const headerMatch: RegExpMatchArray | null = content.match(/@lc\s+app=.*?\bid\s*=\s*(.+?)\s+lang\s*=\s*([^\s]+)/);
+        if (!headerMatch) {
+            throw new Error("未在当前文件中找到 @lc 元数据头（@lc app=... id=... lang=...），无法识别题目与语言。");
+        }
+        const problemId: string = headerMatch[1].trim();
+        const language: string = headerMatch[2].trim();
+
+        // Extract code strictly between @lc code=start and @lc code=end
+        const lines: string[] = content.split(/\r?\n/);
+        let startIdx: number = -1;
+        let endIdx: number = -1;
+        for (let i: number = 0; i < lines.length; i++) {
+            if (lines[i].includes("@lc code=start")) {
+                startIdx = i + 1;
+            } else if (lines[i].includes("@lc code=end")) {
+                endIdx = i;
+                break;
+            }
+        }
+        const code: string =
+            startIdx >= 0 && endIdx >= startIdx
+                ? lines.slice(startIdx, endIdx).join("\n")
+                : content;
+
+        return { problemId, language, code };
+    }
+
+    private async fetchCnTranslations(): Promise<Map<string, string>> {
+        const map: Map<string, string> = new Map();
+        try {
+            const res = await LcAxios(
+                getUrl("userGraphql"),
+                {
+                    method: "POST",
+                    data: {
+                        operationName: "getQuestionTranslation",
+                        query: `query getQuestionTranslation($lang: String) {
+                            translations: allAppliedQuestionTranslations(lang: $lang) {
+                                title
+                                questionId
+                            }
+                        }`,
+                        variables: {},
+                    },
+                },
+                false
+            );
+            const list: any[] = res.data?.data?.translations || [];
+            for (const item of list) {
+                if (item?.questionId && item?.title) {
+                    map.set(String(item.questionId), String(item.title));
+                }
+            }
+        } catch (err: any) {
+            leetCodeChannel.appendLine(`[API] Failed to fetch CN translations: ${err?.message || err}`);
+        }
+        return map;
+    }
+
+    private async ensureCompaniesAndTags(): Promise<void> {
+        if (this.companiesTagsLoaded || !this.context) {
+            return;
+        }
+        try {
+            const filePath: string = this.context.asAbsolutePath(
+                path.join("resources", "studyplans", "companies-tags.json")
+            );
+            if (await fse.pathExists(filePath)) {
+                const data = await fse.readJson(filePath);
+                this.companiesMap = data.companies || {};
+                this.tagsMap = data.tags || {};
+            }
+        } catch (err: any) {
+            leetCodeChannel.appendLine(`[API] Failed to load companies-tags.json: ${err?.message || err}`);
+        }
+        this.companiesTagsLoaded = true;
+    }
+
+    private parseStatus(status: any): ProblemState {
+        if (status === "ac") {
+            return ProblemState.AC;
+        }
+        if (status === "notac") {
+            return ProblemState.NotAC;
+        }
+        return ProblemState.Unknown;
+    }
+
+    private getLineCommentPrefix(language: string): string {
+        switch (language) {
+            case "python":
+            case "python3":
+            case "ruby":
+            case "bash":
+                return "#";
+            case "mysql":
+                return "--";
+            default:
+                return "//";
+        }
+    }
+
+    private htmlToPlainText(html: string): string {
+        return html
+            .replace(/<br\s*\/?>/gi, "\n")
+            .replace(/<\/p>/gi, "\n\n")
+            .replace(/<\/li>/gi, "\n")
+            .replace(/<li[^>]*>/gi, "- ")
+            .replace(/<[^>]+>/g, "")
+            .replace(/&nbsp;/g, " ")
+            .replace(/&lt;/g, "<")
+            .replace(/&gt;/g, ">")
+            .replace(/&amp;/g, "&")
+            .replace(/&quot;/g, '"')
+            .replace(/&#39;/g, "'")
+            .replace(/\n{3,}/g, "\n\n")
+            .trim();
+    }
+}
+
+export const leetCodeApiClient: LeetCodeApiClient = new LeetCodeApiClient();

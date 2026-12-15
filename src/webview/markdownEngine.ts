@@ -39,7 +39,7 @@ class MarkdownEngine implements vscode.Disposable {
     public get localResourceRoots(): vscode.Uri[] {
         return [
             vscode.Uri.file(path.join(this.config.extRoot, "media")),
-            vscode.Uri.file(path.join(this.extensionRoot, "node_modules", "katex", "dist")),
+            vscode.Uri.file(path.join(this.extensionRoot, "resources", "katex")),
         ];
     }
 
@@ -135,7 +135,7 @@ class MarkdownEngine implements vscode.Disposable {
     }
 
     public getKatexStylesheetTag(webview?: vscode.Webview): string {
-        const cssPath: string = path.join(this.extensionRoot, "node_modules", "katex", "dist", "katex.min.css");
+        const cssPath: string = path.join(this.extensionRoot, "resources", "katex", "katex.min.css");
         const uri: vscode.Uri = webview
             ? webview.asWebviewUri(vscode.Uri.file(cssPath))
             : vscode.Uri.file(cssPath).with({ scheme: "vscode-resource" });

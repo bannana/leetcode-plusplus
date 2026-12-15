@@ -9,6 +9,7 @@
     "command.refreshExplorer.title": "Refresh",
     "command.pickOne.title": "Pick One",
     "command.showProblem.title": "Code Now",
+    "command.resetProblemCode.title": "Reset Default Code",
     "command.previewProblem.title": "Preview Problem",
     "command.searchProblem.title": "Search Problem",
     "command.showSolution.title": "View Solution",

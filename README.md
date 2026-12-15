@@ -31,7 +31,9 @@
 
 ### 3. 全题库周赛 Rating 前缀 & 全量难度覆盖
 - 在全部官方目录与题单的题号前简洁显示周赛难度分（如 `1650 [209] 长度最小的子数组`，无周赛分则简洁显示 `[1] 两数之和`）。
-- 覆盖力扣中国站 **4,530+** 全量题目难度元数据（含 `面试题 / LCP / LCR`），对 CLI 缺失的特殊题目自动通过 GraphQL 兜底渲染题面与生成代码模板。
+- **全题库零 CLI 直连架构**：彻底移除老旧 `vsc-leetcode-cli` 与外部 Node.js 依赖，Windows / macOS / Linux 装完即用，安装包仅 **45 个文件 / 1.28 MB**。
+- **全量题目打通（含 `面试题 / LCP / LCR`）**：预览、生成代码、运行测试、提交判题全链路直连力扣 GraphQL / REST 接口，不再出现 `Problem not found!`。
+- **加密存储与多格式登录**：使用 VS Code 原生 `SecretStorage` 加密存储登录凭证并自动刷新 `Set-Cookie`，支持粘贴 `LEETCODE_SESSION` 值、完整 Cookie 或浏览器复制的 `cURL`。
 
 ### 4. 统一筛选与显示中心
 点击侧边栏标题栏的筛选图标即可在一处集中管理：
@@ -57,7 +59,7 @@
 - **VS Code Marketplace**：搜索 `Leetcode++` 安装（或从 GitHub Releases 下载 `.vsix` 安装）。
 - **命令行安装本地 `.vsix`**：
   ```bash
-  code --install-extension leetcode-plusplus-1.0.0.vsix
+  code --install-extension leetcode-plusplus-2.0.0.vsix
   ```
 
 ### 2. 登录力扣

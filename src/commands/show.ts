@@ -1,17 +1,19 @@
 // Copyright (c) jdneo. All rights reserved.
+// Copyright (c) 2026 bannana (Leetcode++ Contributors).
 // Licensed under the MIT license.
 
 import * as fse from "fs-extra";
 import * as _ from "lodash";
 import * as path from "path";
 import * as vscode from "vscode";
+import { customCodeLensProvider } from "../codelens/CustomCodeLensProvider";
 import { explorerNodeManager } from "../explorer/explorerNodeManager";
 import { LeetCodeNode } from "../explorer/LeetCodeNode";
 import { globalState } from "../globalState";
 import { leetCodeChannel } from "../leetCodeChannel";
-import { leetCodeExecutor } from "../leetCodeExecutor";
 import { leetCodeManager } from "../leetCodeManager";
-import { IGraphQLQuestionData, problemMetaService } from "../services/problemMetaService";
+import { leetCodeApiClient } from "../services/leetCodeApiClient";
+import { IGraphQLQuestionData } from "../services/problemMetaService";
 import { ratingService } from "../services/ratingService";
 import { ISolutionArticle, solutionService } from "../services/solutionService";
 import { Endpoint, IProblem, IQuickItemEx, languages, PREMIUM_URL_CN, PREMIUM_URL_GLOBAL, ProblemState } from "../shared";
@@ -28,9 +30,9 @@ import {
     promptHintMessage,
 } from "../utils/uiUtils";
 import { getActiveFilePath, selectWorkspaceFolder } from "../utils/workspaceUtils";
-import * as wsl from "../utils/wslUtils";
 import { leetCodePreviewProvider } from "../webview/leetCodePreviewProvider";
 import { leetCodeSolutionProvider } from "../webview/leetCodeSolutionProvider";
+import { leetCodeSubmissionProvider } from "../webview/leetCodeSubmissionProvider";
 import * as list from "./list";
 import { getLeetCodeEndpoint } from "./plugin";
 
@@ -41,15 +43,21 @@ export async function previewProblem(input: IProblem | vscode.Uri, isSideMode: b
         const activeFilePath: string = input.fsPath;
         const id: string = await getNodeIdFromFile(activeFilePath);
         if (!id) {
-            vscode.window.showErrorMessage(`Failed to resolve the problem id from file: ${activeFilePath}.`);
+            vscode.window.showErrorMessage(`无法从文件解析题号: ${activeFilePath}`);
             return;
         }
         const cachedNode: IProblem | undefined = explorerNodeManager.getNodeById(id);
-        if (!cachedNode) {
-            vscode.window.showErrorMessage(`Failed to resolve the problem with id: ${id}.`);
-            return;
-        }
-        node = cachedNode;
+        node = cachedNode || {
+            isFavorite: false,
+            locked: false,
+            state: ProblemState.Unknown,
+            id,
+            name: id,
+            difficulty: "",
+            passRate: "",
+            companies: [],
+            tags: [],
+        };
         // Move the preview page aside if it's triggered from Code Lens
         isSideMode = true;
     } else {
@@ -62,27 +70,26 @@ export async function previewProblem(input: IProblem | vscode.Uri, isSideMode: b
         }
     }
 
+    // Avoid showing stale solution / submission panels from a previously viewed problem
+    leetCodeSolutionProvider.closeIfDifferentProblem(node.id);
+    leetCodeSubmissionProvider.closeIfDifferentProblem(node.id);
+
     const needTranslation: boolean = settingUtils.shouldUseEndpointTranslation();
     try {
-        const descString: string = await leetCodeExecutor.getDescription(node.id, needTranslation, node.slug);
-        leetCodePreviewProvider.show(descString, node, isSideMode);
-    } catch (cliError: any) {
-        // Fallback to leetcode.cn GraphQL for LCCI / LCP / LCR / newly released problems missing from leetcode-cli cache
-        try {
-            const slug: string | undefined = await solutionService.resolveSlug(node.id, node.slug);
-            if (!slug) {
-                throw cliError;
-            }
-            const qData: IGraphQLQuestionData = await problemMetaService.fetchQuestionDataBySlug(slug);
-            leetCodePreviewProvider.showFromGraphQL(qData, node, isSideMode, needTranslation);
-        } catch (fallbackError: any) {
-            leetCodeChannel.appendLine(`[Preview Error] CLI: ${cliError?.message || cliError}`);
-            leetCodeChannel.appendLine(`[Preview Error] GraphQL fallback: ${fallbackError?.stack || fallbackError}`);
-            await promptForOpenOutputChannel(
-                `获取题目描述失败: ${fallbackError?.message || cliError?.message || cliError}，请查看输出日志。`,
-                DialogType.error
-            );
-        }
+        const qData: IGraphQLQuestionData = await vscode.window.withProgress(
+            {
+                location: vscode.ProgressLocation.Notification,
+                title: `正在获取 [${node.id}] 题面...`,
+            },
+            async () => await leetCodeApiClient.getQuestionDetail(node.id, node.slug)
+        );
+        leetCodePreviewProvider.showFromGraphQL(qData, node, isSideMode, needTranslation);
+    } catch (error: any) {
+        leetCodeChannel.appendLine(`[Preview Error] ${error?.stack || error}`);
+        await promptForOpenOutputChannel(
+            `获取题目描述失败: ${error?.message || error}，请查看输出日志。`,
+            DialogType.error
+        );
     }
 }
 
@@ -100,7 +107,7 @@ export async function pickOne(): Promise<void> {
         if (hideSolved && p.state === ProblemState.AC) {
             return false;
         }
-        const rating: number | undefined = ratingService.getRatingById(p.id);
+        const rating: number | undefined = p.rating ?? ratingService.getRatingById(p.id);
         return settingUtils.matchesRatingFilter(rating);
     });
     if (problems.length === 0) {
@@ -118,6 +125,63 @@ export async function showProblem(node?: LeetCodeNode | IProblem): Promise<void>
     await showProblemInternal(node);
 }
 
+export async function resetProblemCode(uri?: vscode.Uri): Promise<void> {
+    const filePath: string | undefined = await getActiveFilePath(uri);
+    if (!filePath) {
+        vscode.window.showErrorMessage("请先打开一道题目代码文件。");
+        return;
+    }
+    try {
+        const content: string = await fse.readFile(filePath, "utf8");
+        const headerMatch: RegExpMatchArray | null = content.match(/@lc\s+app=.*?\bid\s*=\s*(.+?)\s+lang\s*=\s*([^\s]+)/);
+        if (!headerMatch) {
+            vscode.window.showErrorMessage("当前文件不是标准的 Leetcode++ 题目代码文件。");
+            return;
+        }
+        const problemId: string = headerMatch[1].trim();
+        const language: string = headerMatch[2].trim();
+
+        const confirm: vscode.MessageItem | undefined = await vscode.window.showWarningMessage(
+            `确定要将 [${problemId}] 重置为力扣默认初始代码吗？当前文件中的改动将被覆盖。`,
+            DialogOptions.yes,
+            DialogOptions.no
+        );
+        if (confirm !== DialogOptions.yes) {
+            return;
+        }
+
+        const cachedNode = explorerNodeManager.getNodeById(problemId);
+        const descriptionConfig: IDescriptionConfiguration = settingUtils.getDescriptionConfiguration();
+        const needTranslation: boolean = settingUtils.shouldUseEndpointTranslation();
+
+        const qData: IGraphQLQuestionData = await vscode.window.withProgress(
+            {
+                location: vscode.ProgressLocation.Notification,
+                title: `正在重置 [${problemId}] 默认代码模板...`,
+            },
+            async () => await leetCodeApiClient.getQuestionDetail(problemId, cachedNode?.slug)
+        );
+
+        const freshCode: string = leetCodeApiClient.buildCodeFileContent(
+            qData,
+            problemId,
+            language,
+            descriptionConfig.showInComment,
+            needTranslation
+        );
+        await fse.writeFile(filePath, freshCode, "utf8");
+        await vscode.window.showTextDocument(vscode.Uri.file(filePath), { preview: false });
+        customCodeLensProvider.refresh();
+        vscode.window.showInformationMessage(`已重置 [${problemId}] 为默认代码模板。`);
+    } catch (error: any) {
+        leetCodeChannel.appendLine(`[Reset Error] ${error?.stack || error}`);
+        await promptForOpenOutputChannel(
+            `重置默认代码失败: ${error?.message || error}，请查看输出日志。`,
+            DialogType.error
+        );
+    }
+}
+
 export async function searchProblem(): Promise<void> {
     if (!leetCodeManager.getUser()) {
         promptForSignIn();
@@ -125,7 +189,7 @@ export async function searchProblem(): Promise<void> {
     }
     const choice: IQuickItemEx<IProblem> | undefined = await vscode.window.showQuickPick(parseProblemsToPicks(list.listProblems()), {
         matchOnDetail: true,
-        placeHolder: "Select one problem",
+        placeHolder: "搜索题号或题目名称...",
     });
     if (!choice) {
         return;
@@ -206,14 +270,14 @@ async function fetchProblemLanguage(): Promise<string | undefined> {
     const language: string | undefined =
         defaultLanguage ||
         (await vscode.window.showQuickPick(languages, {
-            placeHolder: "Select the language you want to use",
+            placeHolder: "选择编程语言",
             ignoreFocusOut: true,
         }));
     // fire-and-forget default language query
     (async (): Promise<void> => {
         if (language && !defaultLanguage && leetCodeConfig.get<boolean>("hint.setDefaultLanguage")) {
             const choice: vscode.MessageItem | undefined = await vscode.window.showInformationMessage(
-                `Would you like to set '${language}' as your default language?`,
+                `是否将 '${language}' 设为默认编程语言？`,
                 DialogOptions.yes,
                 DialogOptions.no,
                 DialogOptions.never
@@ -249,7 +313,6 @@ async function showProblemInternal(node: IProblem): Promise<void> {
             .trim();
 
         let finalPath: string = path.join(workspaceFolder, fileFolder, fileName);
-
         if (finalPath) {
             finalPath = await resolveRelativePath(finalPath, node, language);
             if (!finalPath) {
@@ -258,29 +321,38 @@ async function showProblemInternal(node: IProblem): Promise<void> {
             }
         }
 
-        finalPath = wsl.useWsl() ? await wsl.toWinPath(finalPath) : finalPath;
-
         const descriptionConfig: IDescriptionConfiguration = settingUtils.getDescriptionConfiguration();
         const needTranslation: boolean = settingUtils.shouldUseEndpointTranslation();
 
-        try {
-            await leetCodeExecutor.showProblem(node, language, finalPath, descriptionConfig.showInComment, needTranslation);
-        } catch (cliError: any) {
-            // Fallback to leetcode.cn GraphQL template generation for LCCI / LCP / LCR / new problems
-            if (!(await fse.pathExists(finalPath))) {
-                const slug: string | undefined = await solutionService.resolveSlug(node.id, node.slug);
-                if (!slug) {
-                    throw cliError;
-                }
-                const qData: IGraphQLQuestionData = await problemMetaService.fetchQuestionDataBySlug(slug);
-                const templateCode: string = buildTemplateFromGraphQL(qData, node.id, language);
-                await fse.createFile(finalPath);
-                await fse.writeFile(finalPath, templateCode, "utf8");
+        let qData: IGraphQLQuestionData | undefined;
+        if (!(await fse.pathExists(finalPath))) {
+            qData = await vscode.window.withProgress(
+                {
+                    location: vscode.ProgressLocation.Notification,
+                    title: `正在获取 [${node.id}] 代码模板...`,
+                },
+                async () => await leetCodeApiClient.getQuestionDetail(node.id, node.slug)
+            );
+            const codeContent: string = leetCodeApiClient.buildCodeFileContent(
+                qData,
+                node.id,
+                language,
+                descriptionConfig.showInComment,
+                needTranslation
+            );
+            await fse.createFile(finalPath);
+            await fse.writeFile(finalPath, codeContent, "utf8");
+        }
+
+        if (descriptionConfig.showInWebview) {
+            if (qData) {
+                const isSideMode: boolean = vscode.workspace.getConfiguration("leetcodepp").get<boolean>("enableSideMode", true);
+                leetCodePreviewProvider.showFromGraphQL(qData, node, isSideMode, needTranslation);
+            } else {
+                await showDescriptionView(node);
             }
         }
-        if (descriptionConfig.showInWebview) {
-            await showDescriptionView(node);
-        }
+
         await vscode.window.showTextDocument(vscode.Uri.file(finalPath), {
             preview: false,
             viewColumn: vscode.ViewColumn.One,
@@ -292,8 +364,9 @@ async function showProblemInternal(node: IProblem): Promise<void> {
             "Open settings",
             (): Promise<any> => openSettingsEditor("leetcodepp.showDescription")
         );
-    } catch (error) {
-        await promptForOpenOutputChannel(`${error} Please open the output channel for details.`, DialogType.error);
+    } catch (error: any) {
+        leetCodeChannel.appendLine(`[ShowProblem Error] ${error?.stack || error}`);
+        await promptForOpenOutputChannel(`${error?.message || error} 请查看输出日志。`, DialogType.error);
     }
 }
 
@@ -302,23 +375,17 @@ async function showDescriptionView(node: IProblem): Promise<void> {
 }
 
 async function parseProblemsToPicks(p: Promise<IProblem[]>): Promise<Array<IQuickItemEx<IProblem>>> {
-    return new Promise(async (resolve: (res: Array<IQuickItemEx<IProblem>>) => void): Promise<void> => {
-        const showPremium: boolean = settingUtils.shouldShowPremiumProblems();
-        const problems: IProblem[] = (await p).filter((problem: IProblem) => showPremium || !problem.locked);
-        const picks: Array<IQuickItemEx<IProblem>> = problems.map((problem: IProblem) => {
-            const rating: number | undefined = ratingService.getRatingById(problem.id);
-            const ratingPrefix: string = rating !== undefined ? `${Math.round(rating)} ` : "";
-            return Object.assign(
-                {},
-                {
-                    label: `${parseProblemDecorator(problem.state, problem.locked)}${ratingPrefix}[${problem.id}] ${problem.name}`,
-                    description: "",
-                    detail: `AC rate: ${problem.passRate}, Difficulty: ${problem.difficulty}${rating !== undefined ? `, Rating: ${Math.round(rating)}` : ""}`,
-                    value: problem,
-                }
-            );
-        });
-        resolve(picks);
+    const showPremium: boolean = settingUtils.shouldShowPremiumProblems();
+    const problems: IProblem[] = (await p).filter((problem: IProblem) => showPremium || !problem.locked);
+    return problems.map((problem: IProblem) => {
+        const rating: number | undefined = problem.rating ?? ratingService.getRatingById(problem.id);
+        const ratingPrefix: string = rating !== undefined ? `${Math.round(rating)} ` : "";
+        return {
+            label: `${parseProblemDecorator(problem.state, problem.locked)}${ratingPrefix}[${problem.id}] ${problem.name}`,
+            description: "",
+            detail: `AC rate: ${problem.passRate}, Difficulty: ${problem.difficulty}${rating !== undefined ? `, Rating: ${Math.round(rating)}` : ""}`,
+            value: problem,
+        };
     });
 }
 
@@ -366,17 +433,18 @@ async function resolveRelativePath(relativePath: string, node: IProblem, selecte
             case "language":
                 return selectedLanguage;
             case "difficulty":
-                return node.difficulty.toLocaleLowerCase();
+                return (node.difficulty || "unknown").toLocaleLowerCase();
             case "tag":
-                return tag;
+                return sanitizeFileNameSegment(tag);
             case "company":
-                return company;
+                return sanitizeFileNameSegment(company);
             case "studyplan":
                 return sanitizeFileNameSegment(node.studyPlanTitle || "general");
-            default:
+            default: {
                 const errorMsg: string = `The config '${placeholder}' is not supported.`;
                 leetCodeChannel.appendLine(errorMsg);
                 throw new Error(errorMsg);
+            }
         }
     });
 }
@@ -401,44 +469,4 @@ async function resolveCompanyForProblem(problem: IProblem): Promise<string | und
         placeHolder: "Multiple tags available, please select one",
         ignoreFocusOut: true,
     });
-}
-
-function getLineCommentPrefix(language: string): string {
-    switch (language) {
-        case "python":
-        case "python3":
-        case "ruby":
-        case "bash":
-            return "#";
-        case "mysql":
-            return "--";
-        default:
-            return "//";
-    }
-}
-
-function buildTemplateFromGraphQL(qData: IGraphQLQuestionData, problemId: string, language: string): string {
-    const snippets = qData.codeSnippets || [];
-    const targetSlug: string = language === "golang" ? "golang" : language;
-    const match =
-        snippets.find((s) => s.langSlug === targetSlug) ||
-        snippets.find((s) => language === "golang" && s.langSlug === "go") ||
-        snippets.find((s) => language === "python3" && s.langSlug === "python");
-    if (!match) {
-        throw new Error(`本题暂不支持语言 "${language}"。`);
-    }
-    const c: string = getLineCommentPrefix(language);
-    const fid: string = qData.questionFrontendId || problemId;
-    return [
-        `${c}`,
-        `${c} @lc app=leetcode.cn id=${fid} lang=${language}`,
-        `${c}`,
-        `${c} [${fid}] ${qData.translatedTitle || qData.title}`,
-        `${c}`,
-        "",
-        `${c} @lc code=start`,
-        match.code,
-        `${c} @lc code=end`,
-        "",
-    ].join("\n");
 }

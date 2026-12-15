@@ -1,4 +1,5 @@
 // Copyright (c) jdneo. All rights reserved.
+// Copyright (c) 2026 bannana (Leetcode++ Contributors).
 // Licensed under the MIT license.
 
 import * as fse from "fs-extra";
@@ -8,7 +9,6 @@ import * as vscode from "vscode";
 import { IQuickItemEx } from "../shared";
 import { getWorkspaceConfiguration, getWorkspaceFolder } from "./settingUtils";
 import { showDirectorySelectDialog } from "./uiUtils";
-import * as wsl from "./wslUtils";
 
 export async function selectWorkspaceFolder(): Promise<string> {
     let workspaceFolderSetting: string = getWorkspaceFolder();
@@ -35,10 +35,9 @@ export async function selectWorkspaceFolder(): Promise<string> {
                 OpenOption.openInNewWindow,
                 OpenOption.addToWorkspace,
             ],
-            { placeHolder: "The LeetCode workspace folder is not opened in VS Code, would you like to open it?" },
+            { placeHolder: "The Leetcode++ workspace folder is not opened in VS Code, would you like to open it?" },
         );
 
-        // Todo: generate file first
         switch (choice) {
             case OpenOption.justOpenFile:
                 return workspaceFolderSetting;
@@ -56,7 +55,7 @@ export async function selectWorkspaceFolder(): Promise<string> {
         }
     }
 
-    return wsl.useWsl() ? wsl.toWslPath(workspaceFolderSetting) : workspaceFolderSetting;
+    return workspaceFolderSetting;
 }
 
 export async function getActiveFilePath(uri?: vscode.Uri): Promise<string | undefined> {
@@ -74,7 +73,7 @@ export async function getActiveFilePath(uri?: vscode.Uri): Promise<string | unde
         vscode.window.showWarningMessage("Please save the solution file first.");
         return undefined;
     }
-    return wsl.useWsl() ? wsl.toWslPath(textEditor.document.uri.fsPath) : textEditor.document.uri.fsPath;
+    return textEditor.document.uri.fsPath;
 }
 
 function isSubFolder(from: string, to: string): boolean {
@@ -87,10 +86,9 @@ function isSubFolder(from: string, to: string): boolean {
 
 async function determineLeetCodeFolder(): Promise<string> {
     let result: string;
-    const picks: Array<IQuickItemEx<string>> = [];
-    picks.push(
+    const picks: Array<IQuickItemEx<string>> = [
         {
-            label: `Default location`,
+            label: "Default location",
             detail: `${path.join(os.homedir(), ".leetcode")}`,
             value: `${path.join(os.homedir(), ".leetcode")}`,
         },
@@ -98,10 +96,10 @@ async function determineLeetCodeFolder(): Promise<string> {
             label: "$(file-directory) Browse...",
             value: ":browse",
         },
-    );
+    ];
     const choice: IQuickItemEx<string> | undefined = await vscode.window.showQuickPick(
         picks,
-        { placeHolder: "Select where you would like to save your LeetCode files" },
+        { placeHolder: "Select where you would like to save your Leetcode++ files" },
     );
     if (!choice) {
         result = "";
@@ -116,7 +114,9 @@ async function determineLeetCodeFolder(): Promise<string> {
         result = choice.value;
     }
 
-    getWorkspaceConfiguration().update("workspaceFolder", result, vscode.ConfigurationTarget.Global);
+    if (result) {
+        await getWorkspaceConfiguration().update("workspaceFolder", result, vscode.ConfigurationTarget.Global);
+    }
 
     return result;
 }

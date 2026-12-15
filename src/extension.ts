@@ -1,4 +1,5 @@
 // Copyright (c) jdneo. All rights reserved.
+// Copyright (c) 2026 bannana (Leetcode++ Contributors).
 // Licensed under the MIT license.
 
 import * as vscode from "vscode";
@@ -19,13 +20,13 @@ import { leetCodeTreeDataProvider } from "./explorer/LeetCodeTreeDataProvider";
 import { leetCodeTreeItemDecorationProvider } from "./explorer/LeetCodeTreeItemDecorationProvider";
 import { globalState } from "./globalState";
 import { leetCodeChannel } from "./leetCodeChannel";
-import { leetCodeExecutor } from "./leetCodeExecutor";
 import { leetCodeManager } from "./leetCodeManager";
+import { leetCodeApiClient } from "./services/leetCodeApiClient";
 import { problemMetaService } from "./services/problemMetaService";
 import { ratingService } from "./services/ratingService";
 import { studyPlanService } from "./services/studyPlanService";
-import { leetCodeStatusBarController } from "./statusbar/leetCodeStatusBarController";
 import { IProblem } from "./shared";
+import { leetCodeStatusBarController } from "./statusbar/leetCodeStatusBarController";
 import { DialogType, promptForOpenOutputChannel } from "./utils/uiUtils";
 import { leetCodePreviewProvider } from "./webview/leetCodePreviewProvider";
 import { leetCodeSolutionProvider } from "./webview/leetCodeSolutionProvider";
@@ -34,13 +35,10 @@ import { markdownEngine } from "./webview/markdownEngine";
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
     try {
-        if (!(await leetCodeExecutor.meetRequirements(context))) {
-            throw new Error("The environment doesn't meet requirements.");
-        }
-
         markdownEngine.setExtensionRoot(context.extensionPath);
         leetCodeTreeDataProvider.initialize(context);
-        globalState.initialize(context);
+        leetCodeApiClient.initialize(context);
+        await globalState.initialize(context);
 
         await Promise.all([
             ratingService.initialize(context),
@@ -76,7 +74,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
             leetCodePreviewProvider,
             leetCodeSubmissionProvider,
             leetCodeSolutionProvider,
-            leetCodeExecutor,
             markdownEngine,
             codeLensController,
             explorerNodeManager,
@@ -94,6 +91,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
             ),
             vscode.commands.registerCommand("leetcodepp.showProblem", (node: LeetCodeNode | IProblem) =>
                 show.showProblem(node)
+            ),
+            vscode.commands.registerCommand("leetcodepp.resetProblemCode", (uri?: vscode.Uri) =>
+                show.resetProblemCode(uri)
             ),
             vscode.commands.registerCommand("leetcodepp.pickOne", () => show.pickOne()),
             vscode.commands.registerCommand("leetcodepp.searchProblem", () => show.searchProblem()),
@@ -132,10 +132,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
             vscode.window.registerUriHandler({ handleUri: leetCodeManager.handleUriSignIn })
         );
 
-        await leetCodeExecutor.switchEndpoint(plugin.getLeetCodeEndpoint());
         await leetCodeManager.getLoginStatus();
     } catch (error: any) {
-        leetCodeChannel.appendLine(error?.toString() || String(error));
+        leetCodeChannel.appendLine(error?.stack || error?.toString() || String(error));
         promptForOpenOutputChannel(
             "Extension initialization failed. Please open output channel for details.",
             DialogType.error
