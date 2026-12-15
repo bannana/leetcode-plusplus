@@ -641,6 +641,7 @@
     "scripts": {
         "vscode:prepublish": "npm run bundle",
         "compile": "tsc -p ./",
+        "test": "npm run compile && npm run bundle && node test/v2-suite.js",
         "bundle": "esbuild src/extension.ts --bundle --minify --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --target=node16",
         "watch": "tsc -watch -p ./",
         "lint": "tslint --project tsconfig.json -e src/*.d.ts -t verbose",

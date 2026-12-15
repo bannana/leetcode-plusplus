@@ -223,10 +223,16 @@ class LeetCodeSubmissionProvider extends LeetCodeWebview {
                 text: r.statusMsg,
             };
         }
+        // On interpret_solution, LeetCode may report status_msg="Accepted" (code ran without crash)
+        // even when output != expected (ok=false). Show clear Wrong Answer instead of "✘ Accepted".
+        const failText: string =
+            !r.isSubmit && (!r.statusMsg || r.statusMsg === "Accepted")
+                ? "解答错误 (Wrong Answer)"
+                : (r.statusMsg || "Wrong Answer");
         return {
             cls: "lcpp-status-fail",
             icon: "✘",
-            text: r.statusMsg || "Wrong Answer",
+            text: failText,
         };
     }
 

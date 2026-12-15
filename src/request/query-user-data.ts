@@ -21,5 +21,5 @@ export const queryUserData = async (): Promise<UserDataType> => {
             query: graphqlStr,
             variables: {},
         },
-    }).then((res) => res.data.data.userStatus);
+    }).then((res) => res.data?.data?.userStatus);
 };

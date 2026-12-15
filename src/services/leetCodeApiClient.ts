@@ -275,7 +275,9 @@ class LeetCodeApiClient {
 
         const actualRaw = await this.pollCheckResult(baseUrl, interpretId, referer);
         let expectedRaw: any;
-        if (taskResp.interpret_expected_id && !actualRaw.expected_code_answer) {
+        const hasExpectedInActual: boolean =
+            Array.isArray(actualRaw.expected_code_answer) && actualRaw.expected_code_answer.length > 0;
+        if (taskResp.interpret_expected_id && !hasExpectedInActual) {
             expectedRaw = await this.pollCheckResult(baseUrl, taskResp.interpret_expected_id, referer);
         }
 
@@ -355,7 +357,10 @@ class LeetCodeApiClient {
 
     public async listSessions(): Promise<ISessionInfo[]> {
         const res = await LcAxios(`${getUrl("base")}/session/`, { method: "POST", data: {} });
-        return res.data?.sessions || [];
+        if (!res.data || typeof res.data !== "object" || !Array.isArray(res.data.sessions)) {
+            throw new Error("未能获取会话列表（当前站点接口返回非预期数据或登录已过期）。");
+        }
+        return res.data.sessions;
     }
 
     public async activateSession(sessionId: number): Promise<void> {
@@ -476,7 +481,11 @@ class LeetCodeApiClient {
         let stdout: string[];
         if (!meta.isSubmit) {
             answer = toLines(raw.code_answer);
-            expectedAnswer = toLines(raw.expected_code_answer ?? expectedRaw?.code_answer);
+            const rawExpected =
+                Array.isArray(raw.expected_code_answer) && raw.expected_code_answer.length > 0
+                    ? raw.expected_code_answer
+                    : expectedRaw?.code_answer;
+            expectedAnswer = toLines(rawExpected);
             stdout = toLines(raw.code_output ?? raw.std_output_list);
         } else {
             answer = toLines(raw.code_output);
@@ -492,7 +501,9 @@ class LeetCodeApiClient {
         if (meta.isSubmit) {
             ok = ok && statusMsg === "Accepted" && (total === 0 || passed === total);
         } else {
-            if (raw.correct_answer !== undefined) {
+            if (typeof raw.compare_result === "string" && raw.compare_result.length > 0) {
+                ok = ok && !raw.compare_result.includes("0");
+            } else if (raw.correct_answer !== undefined) {
                 ok = ok && Boolean(raw.correct_answer);
             } else if (expectedAnswer.length > 0 && answer.length > 0) {
                 ok = ok && answer.join("\n").trim() === expectedAnswer.join("\n").trim();
