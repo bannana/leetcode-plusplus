@@ -11,6 +11,7 @@ import { leetCodeChannel } from "./leetCodeChannel";
 import { queryUserData } from "./request/query-user-data";
 import { leetCodeApiClient } from "./services/leetCodeApiClient";
 import { Endpoint, urls, urlsCn, UserStatus } from "./shared";
+import { getAxiosProxyConfig } from "./utils/httpUtils";
 import { parseQuery } from "./utils/toolUtils";
 import { DialogType, promptForOpenOutputChannel } from "./utils/uiUtils";
 
@@ -145,6 +146,7 @@ class LeetCodeManager extends EventEmitter {
                     timeout: 15000,
                     validateStatus: () => true,
                     headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
+                    ...getAxiosProxyConfig(url),
                 });
                 const setCookies: string[] | undefined = res.headers?.["set-cookie"];
                 if (Array.isArray(setCookies)) {

@@ -8,7 +8,7 @@ import { getLeetCodeEndpoint } from "../commands/plugin";
 import { globalState } from "../globalState";
 import { leetCodeChannel } from "../leetCodeChannel";
 import { Endpoint, getUrl, IProblem, ProblemState } from "../shared";
-import { LcAxios, SessionExpiredError } from "../utils/httpUtils";
+import { LcAxios, SessionExpiredError, throwIfGraphQLError } from "../utils/httpUtils";
 import { sleep } from "../utils/toolUtils";
 import { IGraphQLQuestionData, problemMetaService } from "./problemMetaService";
 import { ratingService } from "./ratingService";
@@ -238,6 +238,7 @@ class LeetCodeApiClient {
 
         const q: IGraphQLQuestionData | undefined = res.data?.data?.question;
         if (!q || !q.titleSlug) {
+            throwIfGraphQLError(res.data, `获取题目 [${problemId}] 详情失败`);
             throw new Error(`未能获取题目 [${problemId}] 详情 (${slug})。`);
         }
         if (q.isPaidOnly && !q.content && !q.translatedContent && (!q.codeSnippets || q.codeSnippets.length === 0)) {
@@ -412,6 +413,7 @@ class LeetCodeApiClient {
         const payload = res.data?.data?.[operationName];
         if (!payload?.ok) {
             this.cachedFavoriteHash = undefined;
+            throwIfGraphQLError(res.data, "更新收藏状态失败");
             throw new Error(payload?.error || "更新收藏状态失败。");
         }
     }

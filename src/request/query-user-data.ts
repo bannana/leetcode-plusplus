@@ -1,6 +1,6 @@
 import { UserDataType } from "../globalState";
 import { getUrl } from "../shared";
-import { LcAxios } from "../utils/httpUtils";
+import { LcAxios, throwIfGraphQLError } from "../utils/httpUtils";
 
 const graphqlStr = `
     query globalData {
@@ -15,11 +15,15 @@ const graphqlStr = `
 `;
 
 export const queryUserData = async (): Promise<UserDataType> => {
-    return LcAxios(getUrl("userGraphql"), {
+    const res = await LcAxios(getUrl("userGraphql"), {
         method: "POST",
         data: {
             query: graphqlStr,
             variables: {},
         },
-    }).then((res) => res.data?.data?.userStatus);
+    });
+    if (!res.data?.data?.userStatus) {
+        throwIfGraphQLError(res.data, "校验登录状态失败");
+    }
+    return res.data?.data?.userStatus;
 };

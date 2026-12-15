@@ -6,7 +6,7 @@ import { getLeetCodeEndpoint } from "../commands/plugin";
 import { globalState } from "../globalState";
 import { leetCodeChannel } from "../leetCodeChannel";
 import { Endpoint } from "../shared";
-import { extractCsrfToken } from "../utils/httpUtils";
+import { extractCsrfToken, getAxiosProxyConfig, throwIfGraphQLError } from "../utils/httpUtils";
 import { ratingService } from "./ratingService";
 
 export type SolutionSourceKind = "official" | "0x3f" | "top-voted";
@@ -77,7 +77,7 @@ class SolutionService {
                         filters: { searchKeywords: trimmedId },
                     },
                 },
-                { timeout: 15000, headers: DEFAULT_HEADERS }
+                { timeout: 15000, headers: DEFAULT_HEADERS, ...getAxiosProxyConfig(GRAPHQL_CN_URL) }
             );
             const questions: any[] = res.data?.data?.problemsetQuestionList?.questions || [];
             const exact = questions.find((q: any) => String(q.frontendQuestionId).trim() === trimmedId);
@@ -173,6 +173,7 @@ class SolutionService {
             const res = await axios.get(PROBLEMS_ALL_CN_URL, {
                 timeout: 15000,
                 headers: { "User-Agent": DEFAULT_HEADERS["User-Agent"] },
+                ...getAxiosProxyConfig(PROBLEMS_ALL_CN_URL),
             });
             const pairs: any[] = res.data?.stat_status_pairs || [];
             for (const pair of pairs) {
@@ -229,9 +230,12 @@ class SolutionService {
                 }`,
                 variables: { questionSlug, skip: 0, first, orderBy },
             },
-            { timeout: 15000, headers: this.getCnHeaders() }
+            { timeout: 15000, headers: this.getCnHeaders(), ...getAxiosProxyConfig(GRAPHQL_CN_URL) }
         );
         const edges: any[] = res.data?.data?.questionSolutionArticles?.edges || [];
+        if (edges.length === 0) {
+            throwIfGraphQLError(res.data, "查询题解列表失败");
+        }
         return edges.map((e: any) => e?.node).filter(Boolean);
     }
 
@@ -253,8 +257,11 @@ class SolutionService {
                 }`,
                 variables: { slug: articleSlug },
             },
-            { timeout: 15000, headers: this.getCnHeaders() }
+            { timeout: 15000, headers: this.getCnHeaders(), ...getAxiosProxyConfig(GRAPHQL_CN_URL) }
         );
+        if (!res.data?.data?.solutionArticle) {
+            throwIfGraphQLError(res.data, "加载题解正文失败");
+        }
         return res.data?.data?.solutionArticle;
     }
 }

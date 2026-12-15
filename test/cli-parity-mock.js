@@ -35,8 +35,11 @@ Module._load = function (req, parent, isMain) {
             ViewColumn: { One: 1, Two: 2 },
             ProgressLocation: { Notification: 15 },
             workspace: {
-                getConfiguration: () => ({
-                    get: (k, d) => (k in mockConfig ? mockConfig[k] : d),
+                getConfiguration: (section) => ({
+                    get: (k, d) => {
+                        const key = section === "http" ? `http.${k}` : k;
+                        return key in mockConfig ? mockConfig[key] : (k in mockConfig ? mockConfig[k] : d);
+                    },
                     update: async (k, v) => { mockConfig[k] = v; },
                     inspect: () => ({ defaultValue: "" }),
                 }),
@@ -108,7 +111,7 @@ async function runParityTests() {
     const shared = require("../out/src/shared");
     const { globalState } = require("../out/src/globalState");
     const { leetCodeApiClient } = require("../out/src/services/leetCodeApiClient");
-    const { isSessionExpiredError } = require("../out/src/utils/httpUtils");
+    const { isSessionExpiredError, getAxiosProxyConfig } = require("../out/src/utils/httpUtils");
     const { leetCodeSubmissionProvider } = require("../out/src/webview/leetCodeSubmissionProvider");
 
     // Point CN & US endpoints to our local mock server
@@ -668,6 +671,50 @@ async function runParityTests() {
             await assert.rejects(() => leetCodeApiClient.getQuestionDetail("156", "binary-tree-upside-down"), /会员专享/);
             await assert.rejects(() => leetCodeApiClient.getQuestionDetail("156", "binary-tree-upside-down"), /会员专享/);
             assert.strictEqual(hits, 2, "Locked shell response must not be cached");
+        });
+
+        // 14. GraphQL HTTP 200 { errors: [...] } propagation & auth-error detection
+        await test("GraphQL HTTP 200 errors: surfaces exact server message & maps auth error to SessionExpiredError", async () => {
+            handlerRef.current = (req, res) => {
+                return sendJson(res, 200, {
+                    data: { question: null },
+                    errors: [{ message: "Question rate limit exceeded" }],
+                });
+            };
+            await assert.rejects(
+                () => leetCodeApiClient.getQuestionDetail("1", "two-sum"),
+                /Question rate limit exceeded/
+            );
+
+            handlerRef.current = (req, res) => {
+                return sendJson(res, 200, {
+                    data: { question: null },
+                    errors: [{ message: "User is not authenticated" }],
+                });
+            };
+            let caught;
+            try { await leetCodeApiClient.getQuestionDetail("1", "two-sum"); } catch (e) { caught = e; }
+            assert(caught && isSessionExpiredError(caught), "Auth GraphQL error must throw SessionExpiredError");
+        });
+
+        // 15. VS Code http.proxy resolution & localhost/NO_PROXY bypass
+        await test("getAxiosProxyConfig: respects VS Code http.proxy for HTTPS and bypasses localhost/NO_PROXY", async () => {
+            mockConfig["http.proxy"] = "http://127.0.0.1:7890";
+            try {
+                const lcCfg = getAxiosProxyConfig("https://leetcode.cn/graphql/");
+                assert.strictEqual(lcCfg.proxy, false);
+                assert(lcCfg.httpsAgent, "Must attach CONNECT httpsAgent for HTTPS over HTTP proxy");
+
+                const localCfg = getAxiosProxyConfig("http://127.0.0.1:12345/api");
+                assert.strictEqual(localCfg.httpsAgent, undefined, "Must bypass proxy for 127.0.0.1");
+
+                process.env.NO_PROXY = "leetcode.cn";
+                const bypassedCfg = getAxiosProxyConfig("https://leetcode.cn/graphql/");
+                assert.strictEqual(bypassedCfg.httpsAgent, undefined, "Must respect NO_PROXY");
+            } finally {
+                delete mockConfig["http.proxy"];
+                process.env.NO_PROXY = "127.0.0.1,localhost";
+            }
         });
 
         console.log(`\nAll ${passed} HTTP Mock CLI Parity tests PASSED!`);
