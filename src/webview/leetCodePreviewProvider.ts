@@ -41,9 +41,16 @@ class LeetCodePreviewProvider extends LeetCodeWebview {
             dislikes: String(q.dislikes ?? "-"),
             body: rawBody.replace(/<pre>[\r\n]*([^]+?)[\r\n]*<\/pre>/g, "<pre><code>$1</code></pre>"),
         };
-        this.node = Object.assign({}, node, {
-            difficulty: q.difficulty || node.difficulty,
-            slug: q.titleSlug || node.slug,
+        const plainNode: IProblem =
+            typeof (node as any).toProblemData === "function"
+                ? (node as any).toProblemData()
+                : Object.assign({}, node);
+        this.node = Object.assign({}, plainNode, {
+            id: plainNode.id || q.questionFrontendId || "",
+            backendId: plainNode.backendId || q.questionId,
+            name: plainNode.name || title,
+            difficulty: q.difficulty || plainNode.difficulty || "",
+            slug: q.titleSlug || plainNode.slug,
         });
         this.sideMode = isSideMode;
         this.showWebviewInternal();

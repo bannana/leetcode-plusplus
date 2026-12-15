@@ -37,6 +37,10 @@ export class LeetCodeNode {
         return this.data.id;
     }
 
+    public get backendId(): string | undefined {
+        return this.data.backendId;
+    }
+
     public get slug(): string | undefined {
         return this.data.slug;
     }

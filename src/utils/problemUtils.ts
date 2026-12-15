@@ -14,8 +14,8 @@ export function genFileExt(language: string): string {
     return ext;
 }
 
-export function sanitizeFileNameSegment(segment: string): string {
-    return segment.replace(/[<>:"/\\|?*]/g, "_").trim();
+export function sanitizeFileNameSegment(segment: string | undefined): string {
+    return String(segment || "").replace(/[<>:"/\\|?*]/g, "_").trim();
 }
 
 export function genFileName(node: IProblem, language: string): string {
